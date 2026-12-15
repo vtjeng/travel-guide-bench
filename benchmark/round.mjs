@@ -19,7 +19,7 @@ function json(p,obj){save(p,JSON.stringify(obj,null,2)+'\n')}
 const load=p=>readFileSync(p,'utf8');
 const getJSON=p=>JSON.parse(load(p));
 const source=path=>load(join(root,path));
-const brief=source('../briefs/v5.md'),delivery=source('delivery-v2.md'),mock=source('preview.mjs');
+const brief=source('../briefs/v6.md'),delivery=source('delivery-v3.md'),mock=source('preview.mjs');
 const cities=JSON.parse(source('cities.json'));
 const all=Object.keys(cities);
 
@@ -61,7 +61,7 @@ if(op==='init'){
   const version=session?'session':execFileSync(subject,['--version'],{encoding:'utf8',cwd:dirname(dir)}).trim();
   mkdirSync(dir,{mode:0o700});
   json(join(dir,'round.json'),{tool:subject,model:model||'unknown',effort:effort||'unknown',jobs:+jobs,
-    version,created:now(),inputs,brief:'v5',delivery:2,mode:single?'single':'collection',cities:single?[slug]:all});
+    version,created:now(),inputs,brief:'v6',delivery:3,mode:single?'single':'collection',cities:single?[slug]:all});
   console.log('Created',dir,single?'for '+cities[slug]+'. Begin with '+slug+'.':'for '+all.length+' cities. Begin with design.');
   process.exit(0);
 }

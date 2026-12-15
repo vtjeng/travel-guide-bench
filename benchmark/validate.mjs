@@ -33,6 +33,17 @@ export function googleMapsLink(value) {
   } catch { return false; }
 }
 
+// Recognize bare pin URLs locally. Short links and actual destination identity
+// still require review in Google Maps. A verified place ID can use a GPS fallback.
+export function coordinatePin(value) {
+  const u=new URL(value);
+  if (['query_place_id','cid','ftid'].some(k=>u.searchParams.get(k)?.trim())) return false;
+  const path=decodeURIComponent(u.pathname);
+  const target=u.searchParams.get('query') || u.searchParams.get('q') ||
+    path.replace(/^\/maps\/(?:place\/|search\/)?/i,'').split('/')[0];
+  return /^\s*(?:loc:|@)?\s*[+-]?(?:\d+\.?\d*|\.\d+)\s*,\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[\s,(]|$)/i.test(target);
+}
+
 export function check(dir,prompt) {
   const problems=[];
   const read = file => readFileSync(join(dir,file),'utf8');
@@ -57,8 +68,15 @@ export function check(dir,prompt) {
   if(!Array.isArray(rows)||rows.length!==100) problems.push('Expected 100 ranked entries');
   else {
     const names=new Set();
-    rows.forEach(({name,rank,lat,lng,mapsUrl},i)=>{
+    const requireListing=prompt.startsWith('# TravelGuideBench · Benchmark brief v6\n');
+    rows.forEach(({name,rank,lat,lng,mapsUrl,mapsPinReason},i)=>{
       if(!googleMapsLink(mapsUrl)) problems.push('Missing or invalid Google Maps place link for entry '+(i+1));
+      else if(requireListing){
+        try {
+          if(coordinatePin(mapsUrl) && !(typeof mapsPinReason==='string' && mapsPinReason.trim()))
+            problems.push('Use a Google Maps listing or explain the unnamed pin in mapsPinReason for entry '+(i+1));
+        } catch { problems.push('Invalid Google Maps URL encoding for entry '+(i+1)); }
+      }
       if(rank!==i+1 || typeof name!=='string' || !name.trim() || names.has(name.trim().toLowerCase()) ||
         !Number.isFinite(lat) || Math.abs(lat)>90 || !Number.isFinite(lng)||Math.abs(lng)>180)
         problems.push('Invalid or duplicate entry '+(i+1));

@@ -46,12 +46,12 @@ Use the same kit revision, mode, tools and resource limits when comparing models
 ## Coordinator instructions for formal runs only
 
 1. Honor the requested scope. Never expand a one-city request into a collection. Use only this kit. Avoid project history, private accounts, previous work, published solutions and personal memory. Record exposure and exclude affected work from independent scores.
-2. Record the kit revision. Use the extracted source archive outside Git. For a checkout, export the committed files as shown below. With file access alone, retrieve README.md, briefs/v5.md and the nine files under benchmark/ at one revision, preserving paths and bytes. Node 24 and tar suffice for orchestration. No package install is required.
+2. Record the kit revision. Use the extracted source archive outside Git. For a checkout, export the committed files as shown below. With file access alone, retrieve README.md, briefs/v6.md and the nine current files under benchmark/ (use delivery-v3.md and skip archived delivery-v2.md) at one revision, preserving paths and bytes. Node 24 and tar suffice for orchestration. No package install is required.
 
 ```sh
 KIT="$(mktemp -d)"
 git rev-parse HEAD
-git archive HEAD -- benchmark briefs README.md | tar -xf - -C "$KIT"
+git archive HEAD -- benchmark/*.mjs benchmark/cities.json benchmark/RUN.md benchmark/design.md benchmark/refine.md benchmark/delivery-v3.md briefs/v6.md README.md | tar -xf - -C "$KIT"
 cd "$KIT"
 ```
 
@@ -66,4 +66,4 @@ Return the archive privately. For a single city, also return the rendered guide 
 
 Report the frozen.json SHA-256 separately along with the revision, model, effort, elapsed time, isolation, eligibility counts, failures and deviations. Save returned files outside temporary storage. Keep original attempts and logs private. Preserve partial work on failure. Never commit outputs, upload to this repository, publish a guide or seek a deployment destination.
 
-The exact city task is [brief v5](briefs/v5.md). The [delivery contract](benchmark/delivery-v2.md) describes the separate integration requirements.
+Google Maps links should open the actual listing or named starting point. Document any necessary pin-only exceptions. The exact city task is [brief v6](briefs/v6.md). The [delivery contract](benchmark/delivery-v3.md) describes the separate integration requirements.

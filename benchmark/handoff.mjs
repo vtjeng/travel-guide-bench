@@ -19,10 +19,10 @@ const read = path => {
 const manifest = read(join(run, 'frozen.json'));
 const frozen = JSON.parse(manifest);
 const cities = JSON.parse(read(new URL('./cities.json', import.meta.url)));
-const brief = read(new URL('../briefs/v5.md', import.meta.url)).toString();
+const brief = read(new URL('../briefs/v6.md', import.meta.url)).toString();
 const single = frozen.mode === 'single';
 const slugs = frozen.cities;
-requireMatch(frozen.brief === 'v5' && frozen.delivery === 2 && Array.isArray(slugs) &&
+requireMatch(frozen.brief === 'v6' && frozen.delivery === 3 && Array.isArray(slugs) &&
   (single ? slugs.length === 1 && Object.hasOwn(cities, slugs[0]) :
     frozen.mode === 'collection' && JSON.stringify(slugs) === JSON.stringify(Object.keys(cities))) &&
   JSON.stringify(Object.keys(frozen.results)) === JSON.stringify(slugs), 'Unexpected protocol or city list');

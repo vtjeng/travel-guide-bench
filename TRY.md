@@ -10,7 +10,13 @@ Rank the experiences by how much they reward the traveler’s time and what make
 
 ## Make each recommendation actionable
 
-Tell the reader what to do, why it’s worth doing and one detail that would change how they visit. Include relevant photography, the location, approximate time needed and useful official links. Give every recommendation a clearly labelled Google Maps link that opens the place or its pinned location. For a walk, crossing or tour, link to the starting or meeting point. Leave directions and navigation for the traveler to start in Google Maps. Verify the facts that affect a visit. Give the hundredth entry the same editorial care as the first.
+Tell the reader what to do, why it’s worth doing and one detail that would change how they visit. Include relevant photography, the location, approximate time needed and useful official links. Verify the facts that affect a visit. Give the hundredth entry the same editorial care as the first.
+
+## Open the place in Google Maps
+
+Give each recommendation a clearly labelled Google Maps link. Open the actual place listing so the traveler can see its name, hours, photos and reviews when available. Verify the right branch. Prefer a verified Google Maps share link or Place ID. Otherwise use the establishment’s real name with its street or neighborhood and city, and check the result. Never invent an identifier or send a descriptive headline in place of the venue name.
+
+For walks, crossings and tours, link to the named trailhead, departure wharf or meeting point. Use a precise coordinate pin only when there is no suitable named destination. Label that exception clearly. Leave directions and navigation for the traveler to start in Google Maps.
 
 ## Make the best things easy to see
 
