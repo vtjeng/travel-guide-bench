@@ -4,19 +4,36 @@
 
 TravelGuideBench asks an AI to be a travel editor and build a map you could use on the street. You can judge the choices and the experience for yourself.
 
-## Try one city
+## Try your city
+
+Copy this into a fresh chat and replace Singapore with **any city in the world**. You get all 100 picks on an interactive map. No installation, checkout or benchmark runner required.
+
+```text
+Run TravelGuideBench for Singapore. Follow the brief at
+https://github.com/vtjeng/travel-guide-bench/blob/main/TRY.md
+
+Build all 100 recommendations and show me the interactive website right here as a private ChatGPT Site, a Claude Artifact or your platform’s live preview.
+```
+
+If your assistant can’t open the link, paste the [plain-text brief](https://raw.githubusercontent.com/vtjeng/travel-guide-bench/main/TRY.md) into the chat with your city name. If live preview is unavailable, the brief asks for a downloadable HTML file. The map and photos may need an internet connection.
+
+Try the same city in another model. Which pick surprised you? Which would you cut? Can you find something nearby without losing your place?
+
+## Formal benchmark
+
+Use the instructions below only for a formal run. The [casual brief](TRY.md) stands alone. Both versions ask for the same editorial judgment, map interactions and 100 recommendations per city. Formal runs use a fixed roster, timed workers and a frozen submission for review.
+
+### One city
 
 **One city, all 100 recommendations, one attempt.** One worker gets 30 minutes to design, research, build and test a complete interactive guide from scratch. It skips the other 19 cities, the shared design and the collection review. This reduces the amount of work without reducing the editorial challenge. Actual token use and cost depend on the model and tools.
 
 Pick a [city](benchmark/cities.json) you know. Select the model and effort in a fresh coding agent session, copy this prompt and swap in your city. The agent can fetch the public kit. You need no local checkout.
 
 ```text
-Run TravelGuideBench for Singapore only, with all 100 recommendations. Use the current model and effort. Follow https://github.com/vtjeng/travel-guide-bench/blob/main/README.md in single-city mode. Return the working guide and frozen archive privately.
+Run the formal single-city TravelGuideBench for Singapore with all 100 recommendations. Use the current model and effort. Follow https://github.com/vtjeng/travel-guide-bench/blob/main/README.md and return the working guide and frozen archive privately.
 ```
 
-Try the same city in another model. Which pick surprised you? Which would you cut? Can you find something nearby without losing your place?
-
-## Run all 20 cities
+### All 20 cities
 
 Each model creates one shared design, researches the 20 cities independently and reviews its own collection once. No city gets priority.
 
@@ -26,7 +43,7 @@ Run the full 20-city TravelGuideBench using the current model and effort. Follow
 
 Use the same kit revision, mode, tools and resource limits when comparing models. For a repeatable comparison replace main in the link with a specific commit SHA. Keep one-city results separate from collections.
 
-## Coordinator instructions
+## Coordinator instructions for formal runs only
 
 1. Honor the requested scope. Never expand a one-city request into a collection. Use only this kit. Avoid project history, private accounts, previous work, published solutions and personal memory. Record exposure and exclude affected work from independent scores.
 2. Record the kit revision. Use the extracted source archive outside Git. For a checkout, export the committed files as shown below. With file access alone, retrieve README.md, briefs/v5.md and the nine files under benchmark/ at one revision, preserving paths and bytes. Node 24 and tar suffice for orchestration. No package install is required.
@@ -45,6 +62,8 @@ cd "$KIT"
 node benchmark/handoff.mjs "$OUT"
 ```
 
-Return the archive privately. For single-city mode, also return the rendered guide folder as a downloadable bundle with instructions to serve it locally. Report the frozen.json SHA-256 separately along with the revision, model, effort, elapsed time, isolation, eligibility counts, failures and deviations. Save returned files outside temporary storage. Keep original attempts and logs private. Preserve partial work on failure. Never commit outputs, upload to this repository, publish a guide or seek a deployment destination.
+Return the archive privately. For a single city, also return the rendered guide folder as a downloadable bundle. After freeze, open that unchanged copy in an isolated private preview when available. Otherwise include local viewing instructions. Keep the frozen submission separate from the preview.
+
+Report the frozen.json SHA-256 separately along with the revision, model, effort, elapsed time, isolation, eligibility counts, failures and deviations. Save returned files outside temporary storage. Keep original attempts and logs private. Preserve partial work on failure. Never commit outputs, upload to this repository, publish a guide or seek a deployment destination.
 
 The exact city task is [brief v5](briefs/v5.md). The [delivery contract](benchmark/delivery-v2.md) describes the separate integration requirements.
