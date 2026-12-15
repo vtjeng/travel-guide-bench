@@ -1,0 +1,3 @@
+Review your own collection as a product. The available city guides are in submission/<slug>/, with the corresponding original city briefs in prompts/<slug>.txt. Read DELIVERY.md first.
+
+Learn from successes and failures across the collection. Improve the shared implementation and apply the improvements consistently to the cities where they help. Check a range of destinations and screen sizes. Keep city-specific editorial decisions intact unless an issue calls for a correction. You may fix problems within this single pass. Work only on the supplied cities. Preserve the original task slot in each guide. Leave the complete revised sites under their existing slugs. Report what you changed and what you could not verify.
