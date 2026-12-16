@@ -208,6 +208,9 @@ if(${JSON.stringify(tool)}==='claude') {
 }
 if(${JSON.stringify(tool)}==='agy') {
   for(const flag of ['--new-project','--sandbox','--disable-slash-commands'])assert.ok(process.argv.includes(flag));
+  const settings=JSON.parse(process.argv[process.argv.indexOf('--settings')+1]);
+  assert.equal(settings.toolPermission,'proceed-in-sandbox');
+  assert.equal(settings.allowNonWorkspaceAccess,false);
 }
 const prompt=fs.readFileSync('TASK.txt','utf8');
 assert.equal(prompt,process.argv.at(-1));
@@ -305,4 +308,16 @@ test('agy requires an isolated login profile and rejects prior conversations bef
   assert.throws(()=>round('run'),/same dedicated agy home/);
   env.TRAVEL_GUIDE_AGY_HOME=home;
   round('run');
+});
+
+test('a successful CLI exit with an empty submission cannot enter review',t=>{
+  const {round,run}=fixture(t);
+  round('init','session','--city','sydney');
+  round('prepare','sydney');
+  assert.throws(()=>round('seal','sydney'));
+  const attempt=json(join(run,'sydney/result.json'));
+  assert.equal(attempt.exit,0);
+  assert.equal(attempt.completed,false);
+  assert.throws(()=>round('freeze'));
+  assert.deepEqual(json(join(run,'frozen.json')).results.sydney.issues,['Empty submission']);
 });

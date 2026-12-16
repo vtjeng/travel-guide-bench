@@ -46,7 +46,7 @@ function invocation(config,prompt){
     }),'--no-session-persistence','--disable-slash-commands','--no-chrome','--permission-mode','acceptEdits',
     '--allowedTools','WebSearch,WebFetch,Agent','-p',prompt];
   return ['--model',model,...flags,'--new-project','--sandbox','--disable-slash-commands',
-    '--mode','accept-edits','--settings',JSON.stringify({allowNonWorkspaceAccess:false}),'-p',prompt];
+    '--mode','accept-edits','--settings',JSON.stringify({allowNonWorkspaceAccess:false,toolPermission:'proceed-in-sandbox'}),'-p',prompt];
 }
 
 function workerEnv(tool,work,model) {
@@ -262,6 +262,8 @@ function seal(phase,exit=0,timedOut=false){
     if(phase==='design')requireThat(load(join(work,'BRIEF.md'))===brief,'Brief changed');
     if(phase==='refine')for(const slug of Object.keys(start.previous))
       requireThat(load(join(work,'prompts',slug+'.txt'))===cityPrompt(slug),'Prompt changed for '+slug);
+    // A headless CLI can exit successfully after a denied command without writing any files.
+    requireThat(output!==digest('[]'),'Empty submission');
     completed=!issues.length;
     if(phase==='design'){
       for(const f of ['index.html','HANDOFF.md'])requireThat(load(join(raw,f)).trim(),'Missing design file '+f);
