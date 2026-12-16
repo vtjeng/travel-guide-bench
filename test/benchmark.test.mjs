@@ -178,7 +178,7 @@ test('the host escapes public text and rejects missing, repeated and inert slots
 
 test('all three briefs rank the best 100 without geographic weighting',()=>{
   // Even a geographic tiebreaker would change the selection criterion.
-  for(const file of ['TRY.md','briefs/v8/discovery.md','briefs/v8/guided.md']) {
+  for(const file of ['prompts/detailed-city-guide.md','briefs/v8/discovery.md','briefs/v8/guided.md']) {
     const brief=read(join(root,file));
     assert.match(brief,/Choose and rank the (best 100|100 best things to do) overall\./,file);
     assert.ok(brief.includes('Give no weight to geographic representation, even as a tiebreaker.'),file);
@@ -188,7 +188,7 @@ test('all three briefs rank the best 100 without geographic weighting',()=>{
 test('the v8 editorial process applies to casual and Guided runs only',()=>{
   // Discovery is the control for measuring the effect of editorial guidance.
   assert.equal(read(join(root,'briefs/v8/discovery.md')),read(join(root,'briefs/v7/discovery.md')));
-  for(const file of ['TRY.md','briefs/v8/guided.md']){
+  for(const file of ['prompts/detailed-city-guide.md','briefs/v8/guided.md']){
     const text=read(join(root,file));
     assert.match(text,/independent.*?Merge.*?omissions.*?without a reservation.*?filters/s,file);
     assert.doesNotMatch(text,/\b(?:earlier|previous|prior|existing) (?:city )?(?:guides?|lists?)\b/i,file);
@@ -197,7 +197,7 @@ test('the v8 editorial process applies to casual and Guided runs only',()=>{
 
 test('the standalone guide works without the benchmark kit',()=>{
   // Readers can paste the brief directly into a chat that cannot open the repository.
-  const brief=read(join(root,'TRY.md'));
+  const brief=read(join(root,'prompts/detailed-city-guide.md'));
   assert.doesNotMatch(brief,/benchmark|runner|DELIVERY\.md|\[CITY\]/i);
   assert.match(brief,/downloadable HTML file/);
 });

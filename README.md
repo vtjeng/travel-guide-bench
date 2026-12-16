@@ -4,15 +4,35 @@
 
 ## Make a guide for yourself
 
-Copy this into a fresh chat and swap Singapore for any city.
+Choose how much direction to give the assistant. Either set of instructions can produce a detailed guide.
 
-```text
-Make a guide to Singapore. Follow the instructions at
-https://github.com/vtjeng/travel-guide-bench/blob/main/TRY.md
-and show me the interactive website privately.
-```
+Paste one of the quoted messages into a fresh chat. If your assistant can’t open links, open the link in the heading and paste the instructions instead.
 
-If your assistant cannot open links, paste [the standalone instructions](TRY.md) with your city. Online maps and photos may need an internet connection.
+### [Simple instructions · Any city](prompts/city-map-template.txt)
+
+Change `100` and `NYC` to choose the number of places and the city.
+
+**Copy this message**
+
+> Can you follow the instructions at https://raw.githubusercontent.com/vtjeng/travel-guide-bench/main/prompts/city-map-template.txt, with 100 for {N} and NYC for {city}?
+
+### [Simple instructions · NYC example](prompts/nyc-map-100-places.txt)
+
+This is the template above with `{N}` set to `100` and `{city}` set to `NYC`.
+
+**Copy this message**
+
+> Can you follow the instructions at https://raw.githubusercontent.com/vtjeng/travel-guide-bench/main/prompts/nyc-map-100-places.txt?
+
+### [Detailed instructions · Any city](prompts/detailed-city-guide.md)
+
+This prompt also asks the assistant to rank the 100 picks, verify Google Maps links and credit photo sources. Replace `NYC` with your city.
+
+**Copy this message**
+
+> Can you follow the instructions at https://raw.githubusercontent.com/vtjeng/travel-guide-bench/main/prompts/detailed-city-guide.md for NYC?
+
+Online maps and photos may need an internet connection.
 
 ## Compare models
 
@@ -49,4 +69,4 @@ cd "$KIT"
 
 ## Maintain the kit
 
-Run `node --test` with Node 24. The [Discovery](briefs/v8/discovery.md) and [Guided](briefs/v8/guided.md) briefs share the [delivery contract](benchmark/delivery-v4.md). Keep TRY.md short. All three briefs share the same selection rule. For historical results use the revision that produced them.
+Run `node --test` with Node 24. The [Discovery](briefs/v8/discovery.md) and [Guided](briefs/v8/guided.md) briefs share the [delivery contract](benchmark/delivery-v4.md). Keep the detailed guide prompt short. All three briefs share the same selection rule. For historical results use the revision that produced them.

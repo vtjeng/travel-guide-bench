@@ -1,0 +1,7 @@
+Can you make me an interactive map of the best {N} things to do in {city}, for a discerning traveler?
+
+The things should not be geographically representative of {city} in any way - pick the best {N} overall.
+The map should show street-level details.
+The things should be pins on the map, and clicking on each pin should give a description of the thing.
+Clicking on a pin should not zoom in, center, or change the current orientation of the map in any way.
+The map should open in a separate tab.
