@@ -180,26 +180,30 @@ test('all three briefs rank the best 100 without geographic weighting',()=>{
   // Even a geographic tiebreaker would change the selection criterion.
   for(const file of ['prompts/detailed-city-guide.md','briefs/v8/discovery.md','briefs/v8/guided.md']) {
     const brief=read(join(root,file));
-    assert.match(brief,/Choose and rank the (best 100|100 best things to do) overall\./,file);
-    assert.ok(brief.includes('Give no weight to geographic representation, even as a tiebreaker.'),file);
+    assert.match(brief,/100 best things to do/i,file);
+    assert.match(brief,/\brank\b/i,file);
+    assert.match(brief,/give no weight to geographic representation, even as a tiebreaker\./i,file);
   }
 });
 
-test('the v8 editorial process applies to casual and Guided runs only',()=>{
-  // Discovery is the control for measuring the effect of editorial guidance.
+test('the detailed prompt and Guided brief share the editorial process',()=>{
+  // Discovery is the control. Only Guided specifies how to review the unranked pool.
   assert.equal(read(join(root,'briefs/v8/discovery.md')),read(join(root,'briefs/v7/discovery.md')));
+  const guided=read(join(root,'briefs/v8/guided.md'));
+  assert.match(guided,/omissions.*?pool without the ranking.*?without a reservation.*?filters/s);
   for(const file of ['prompts/detailed-city-guide.md','briefs/v8/guided.md']){
     const text=read(join(root,file));
-    assert.match(text,/independent.*?Merge.*?omissions.*?without a reservation.*?filters/s,file);
+    assert.match(text,/independent.*?far more than 100.*?merge.*?rank.*?(?:categories|filters)/is,file);
     assert.doesNotMatch(text,/\b(?:earlier|previous|prior|existing) (?:city )?(?:guides?|lists?)\b/i,file);
   }
 });
 
 test('the standalone guide works without the benchmark kit',()=>{
-  // Readers can paste the brief directly into a chat that cannot open the repository.
+  // The reader can paste the prompt directly and choose how to view the result.
   const brief=read(join(root,'prompts/detailed-city-guide.md'));
   assert.doesNotMatch(brief,/benchmark|runner|DELIVERY\.md|\[CITY\]/i);
-  assert.match(brief,/downloadable HTML file/);
+  assert.match(brief,/clickable pins.*?ranked and searchable list.*?verified Google Maps link/s);
+  assert.match(brief,/desktop and mobile.*?present it to me/s);
 });
 
 // Simulate the external CLI at the process boundary. No network, account or model calls.
