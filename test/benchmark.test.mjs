@@ -163,9 +163,20 @@ test('the host escapes public text and rejects missing, repeated and inert slots
   assert.throws(()=>render(page.replace('href=','data-href=')),/direct link/);
 });
 
-test('the standalone guide includes the current Guided requirements',()=>{
-  const brief=read(join(root,'briefs/v7/guided.md')).split('\n\n').slice(1,-1).join('\n\n');
-  assert.ok(read(join(root,'TRY.md')).includes(brief));
+test('all three briefs rank the best 100 without geographic weighting',()=>{
+  // Even a geographic tiebreaker would change the selection criterion.
+  for(const file of ['TRY.md','briefs/v7/discovery.md','briefs/v7/guided.md']) {
+    const brief=read(join(root,file));
+    assert.match(brief,/Choose and rank the (best 100|100 best things to do) overall\./,file);
+    assert.ok(brief.includes('Give no weight to geographic representation, even as a tiebreaker.'),file);
+  }
+});
+
+test('the standalone guide works without the benchmark kit',()=>{
+  // Readers can paste the brief directly into a chat that cannot open the repository.
+  const brief=read(join(root,'TRY.md'));
+  assert.doesNotMatch(brief,/benchmark|runner|DELIVERY\.md|\[CITY\]/i);
+  assert.match(brief,/downloadable HTML file/);
 });
 
 // Simulate the external CLI at the process boundary. No network, account or model calls.

@@ -12,7 +12,7 @@ https://github.com/vtjeng/travel-guide-bench/blob/main/TRY.md
 and show me the interactive website privately.
 ```
 
-If your assistant cannot open links, paste [the standalone instructions](TRY.md) with your city. They include the detailed guide requirements and a downloadable HTML fallback. Online maps and photos may need an internet connection.
+If your assistant cannot open links, paste [the standalone instructions](TRY.md) with your city. Online maps and photos may need an internet connection.
 
 ## Compare models
 
@@ -49,4 +49,4 @@ cd "$KIT"
 
 ## Maintain the kit
 
-Run `node --test` with Node 24. The [Discovery](briefs/v7/discovery.md) and [Guided](briefs/v7/guided.md) briefs share the [delivery contract](benchmark/delivery-v4.md). Keep TRY.md aligned with Guided. For historical results use the revision that produced them.
+Run `node --test` with Node 24. The [Discovery](briefs/v7/discovery.md) and [Guided](briefs/v7/guided.md) briefs share the [delivery contract](benchmark/delivery-v4.md). Keep TRY.md short. All three briefs share the same selection rule. For historical results use the revision that produced them.
