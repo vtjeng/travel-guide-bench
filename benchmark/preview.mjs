@@ -34,6 +34,11 @@ export function renderGuide(page,{city,prompt,navigation}) {
     .replace(original,()=>escape(prompt));
 }
 
+export function renderPreview(page,city,prompt) {
+  const navigation = '<div class="guide-identity"><select aria-label="City"><option>'+escape(city)+' 100</option><option>Sample City</option></select> <select class="guide-credit" aria-label="Edition"><option>Sample · High effort</option><option>Alternate edition</option></select></div>';
+  return renderGuide(page,{city,prompt,navigation});
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const design=existsSync('BRIEF.md'),review=existsSync('prompts');
   const cities=JSON.parse(readFileSync('CITIES.json','utf8'));
@@ -43,8 +48,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const src=review?'submission/'+slug:'submission';
   const prompt=design ? readFileSync('BRIEF.md','utf8').replaceAll('[CITY]',()=>city)
     : readFileSync(review?'prompts/'+slug+'.txt':'TASK.txt','utf8');
-  const navigation = '<div class="guide-identity"><select aria-label="City"><option>'+escape(city)+' 100</option><option>Sample City</option></select> <select class="guide-credit" aria-label="Edition"><option>Sample · High effort</option><option>Alternate edition</option></select></div>';
-  const page=renderGuide(readFileSync(src+'/index.html','utf8'),{city,prompt,navigation});
+  const page=renderPreview(readFileSync(src+'/index.html','utf8'),city,prompt);
   const out=review||design ? 'demo/'+slug : 'demo';
   cpSync(src,out,{recursive:true});
   writeFileSync(out+'/index.html',page);

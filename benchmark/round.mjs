@@ -2,11 +2,12 @@
 import {execFileSync,spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {resolve,join,sep,dirname} from 'node:path';
-import {existsSync,mkdirSync,mkdtempSync,realpathSync,writeFileSync,readFileSync,cpSync,createWriteStream} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,realpathSync,writeFileSync,readFileSync,cpSync,createWriteStream,statSync} from 'node:fs';
 import {tmpdir,homedir,cpus,totalmem} from 'node:os';
 import {finished} from 'node:stream/promises';
 import {parseArgs} from 'node:util';
 import {digest,check,fingerprint} from './validate.mjs';
+import {openPreview} from './serve.mjs';
 import {scheduling,writeReports} from './reports.mjs';
 import {cities,protocol,verifyProtocol} from './protocol.mjs';
 
@@ -25,7 +26,7 @@ const load=p=>readFileSync(p,'utf8');
 const getJSON=p=>JSON.parse(load(p));
 const all=Object.keys(cities);
 const tools=['codex','claude','agy','session'];
-function invocation(config,prompt){
+function invocation(config,prompt,timed=false){
   const {tool,model,effort}=config;
   const flags=effort==='default'?[]:['--effort',effort];
   if(tool==='codex') {
@@ -40,12 +41,13 @@ function invocation(config,prompt){
       '--model',model,...Object.entries(options).flatMap(([key,value])=>['-c',key+'='+JSON.stringify(value)]),
       ...['memories','apps','plugins','hooks'].flatMap(name=>['--disable',name]),'--',prompt];
   }
-  if(tool==='claude') return ['--model',model,...flags,'--safe-mode','--strict-mcp-config',
+  const format=timed?['--output-format','stream-json']:[];
+  if(tool==='claude') return ['--model',model,...flags,...format,...(timed?['--verbose']:[]),'--safe-mode','--strict-mcp-config',
     '--setting-sources','','--settings',JSON.stringify({
       autoMemoryEnabled:false,permissions:{blockReadsOutsideWorkingDirectories:true}
     }),'--no-session-persistence','--disable-slash-commands','--no-chrome','--permission-mode','acceptEdits',
     '--allowedTools','WebSearch,WebFetch,Agent','-p',prompt];
-  return ['--model',model,...flags,'--new-project','--sandbox','--disable-slash-commands',
+  return ['--model',model,...flags,...format,'--new-project','--sandbox','--disable-slash-commands',
     '--mode','accept-edits','--settings',JSON.stringify({allowNonWorkspaceAccess:false,toolPermission:'proceed-in-sandbox'}),'-p',prompt];
 }
 
@@ -65,8 +67,13 @@ function workerEnv(tool,work,model) {
   if(tool==='agy') {
     const home=process.env.TRAVEL_GUIDE_AGY_HOME;
     requireThat(home && existsSync(home) && realpathSync(home)!==realpathSync(homedir()),
-      'Set TRAVEL_GUIDE_AGY_HOME to a dedicated home. Sign in with HOME="$TRAVEL_GUIDE_AGY_HOME" agy login');
+      'Set TRAVEL_GUIDE_AGY_HOME to a dedicated home. See benchmark/RUN.md');
     env.HOME=realpathSync(home);
+    const stat=statSync(env.HOME);
+    requireThat(stat.isDirectory() && (process.platform==='win32' ||
+      (stat.uid===process.getuid() && !(stat.mode & 0o077))),
+      'Use a private dedicated home owned by the current user (mode 700)');
+    env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE='1';
     for(const file of ['.gemini/GEMINI.md','.gemini/AGENTS.md','.gemini/antigravity-cli/settings.json']) {
       requireThat(!existsSync(join(env.HOME,file)), 'Remove custom guidance from the dedicated agy profile: '+file);
     }
@@ -86,7 +93,7 @@ function checkAgyProfile() {
   requireThat(probe('mcp','list')==='No MCP servers configured.' && JSON.parse(probe('plugins','list','--json')).length===0,
     'Use a dedicated agy home without MCP servers or plugins');
   try { probe('login','--status'); }
-  catch { throw Error('Sign in to the dedicated profile with HOME="$TRAVEL_GUIDE_AGY_HOME" agy login'); }
+  catch { throw Error('Sign in to the dedicated agy profile using the file storage instructions in benchmark/RUN.md'); }
   return digest(env.HOME);
 }
 
@@ -238,7 +245,7 @@ function prepare(phase){
   json(join(target,'start.json'),{phase,work,started:now(),seed:seed?getJSON(record('design')).output:null,
     previous,roster:digest(load(join(work,'CITIES.json'))),prompt:digest(prompt),delivery:digest(instructions),minutes:budget(phase)});
   console.log(work);
-  return {work,prompt};
+  return {work,prompt,roster};
 }
 function seal(phase,exit=0,timedOut=false){
   requireThat(phases.includes(phase)&&status(phase)==='started','No open attempt');
@@ -319,8 +326,21 @@ async function freeze(){
 async function run(city){
   if(existsSync(record(city))){console.log(city,'already recorded');return}
   requireThat(status(city)==='pending','Existing unfinished attempt for '+city+'. Inspect it before continuing.');
-  const {work,prompt}=prepare(city);
-  const args=invocation(config,prompt);
+  // A denied listener must not consume a timed attempt.
+  const preview=await openPreview();
+  let result;
+  try {
+    const task=prepare(city);
+    await preview.attach(task,cityPrompt,city==='refine');
+    result=await dispatch(city,task.work,task.prompt);
+  } finally {
+    preview.close();
+  }
+  seal(city,result.exit,result.expired);
+}
+
+async function dispatch(city,work,prompt) {
+  const args=invocation(config,prompt,true);
   const child=spawn(config.tool,args,{cwd:work,env:workerEnv(config.tool,work,config.model),stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32'});
   const logs=['stdout','stderr'].map(s=>finished(child[s].pipe(
     createWriteStream(join(location(city),s+'.log'),{flags:'wx',mode:0o600}))));
@@ -333,7 +353,7 @@ async function run(city){
   const exit=await new Promise(done=>{child.once('error',e=>done(e.message));child.once('close',(code,signal)=>done(code??signal))});
   clearTimeout(clock);clearTimeout(force);
   await Promise.all(logs);
-  seal(city,exit,expired);
+  return {exit,expired};
 }
 
 if(op==='freeze') await freeze();

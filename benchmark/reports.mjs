@@ -56,14 +56,50 @@ async function counts(file) {
   if(!last) throw Error('No usage snapshot');
   const {input_tokens:input,cached_input_tokens:cachedInput,output_tokens:output,
     reasoning_output_tokens:reasoningOutput,total_tokens:includingCachedInput}=last;
-  const uncachedInput=input-cachedInput;
-  if(![input,cachedInput,output,reasoningOutput,includingCachedInput,uncachedInput].every(n=>Number.isSafeInteger(n)&&n>=0)
-    || reasoningOutput>output || includingCachedInput!==input+output) throw Error('Inconsistent usage');
-  return {uncachedInput,cachedInput,output,reasoningOutput,excludingCachedInput:uncachedInput+output,includingCachedInput};
+  return tokens(count(input)-cachedInput,cachedInput,output,reasoningOutput,includingCachedInput);
+}
+
+function count(n) {
+  if(!Number.isSafeInteger(n) || n<0)throw Error('Invalid count');
+  return n;
+}
+
+function tokens(uncachedInput,cachedInput,output,reasoningOutput,total) {
+  const excludingCachedInput=uncachedInput+output,includingCachedInput=excludingCachedInput+cachedInput;
+  [uncachedInput,cachedInput,output,reasoningOutput,includingCachedInput].forEach(count);
+  if(reasoningOutput>output || total!==includingCachedInput)throw Error('Inconsistent usage');
+  return {uncachedInput,cachedInput,output,reasoningOutput,excludingCachedInput,includingCachedInput};
 }
 
 function sum(rows) {
-  return Object.fromEntries(Object.keys(rows[0]).map(k=>[k,rows.reduce((total,row)=>total+row[k],0)]));
+  if(!rows.length)throw Error('Missing records');
+  return Object.fromEntries(Object.keys(rows[0]).map(k=>[k,count(rows.reduce((total,row)=>total+row[k],0))]));
+}
+
+async function streamCounts(file,tool) {
+  let result;
+  for await(const line of events(file)) {
+    const event=JSON.parse(line);
+    if((tool==='claude'?event.type:event.event)!=='result')continue;
+    if(result)throw Error('Repeated final result');
+    result=event;
+  }
+  if(tool==='claude') {
+    // The top-level usage can omit delegates. modelUsage already includes the lead.
+    const models=result.modelUsage;
+    if(!models || typeof models!=='object' || Array.isArray(models))throw Error('Missing model usage');
+    const subagents=result.subagent_stats?.spawned;
+    const totals=sum(Object.values(models).map(row=>{
+      const input=count(row.inputTokens)+count(row.cacheCreationInputTokens);
+      return tokens(input,row.cacheReadInputTokens,row.outputTokens,row.thinkingTokens,
+        input+row.cacheReadInputTokens+row.outputTokens);
+    }));
+    return {tokens:totals,subagents:subagents==null?null:count(subagents)};
+  }
+  const {input_tokens:input,output_tokens:output,thinking_tokens:thinking,
+    cache_read_tokens:cached,total_tokens:total}=result.result.usage;
+  // agy reports the sum before cache reads.
+  return {tokens:tokens(input,cached,output,thinking,count(total)+cached),subagents:null};
 }
 
 async function usage(dir,frozen,tasks) {
@@ -72,12 +108,17 @@ async function usage(dir,frozen,tasks) {
     scope:'Timed tasks and recorded subagents. Excludes scheduling and preflight.',
     counting:'Uncached input plus output. Output includes reasoning. Cached input is separate.'};
   const unknown=reason=>({...summary,status:'unavailable',reason,tokens:null,cityTokens:null,subagents:null});
-  if(tool!=='codex')return unknown('This runner has no verifiable token records for this tool.');
-  if(!process.env.CODEX_HOME)return unknown('Dedicated Codex session directory unavailable.');
+  if(!['codex','claude','agy'].includes(tool))return unknown('This runner has no verifiable token records for this tool.');
+  if(tool==='codex' && !process.env.CODEX_HOME)return unknown('Dedicated Codex session directory unavailable.');
   try {
-    const {paths,children}=await indexSessions(join(process.env.CODEX_HOME,'sessions'));
+    const sessions=tool==='codex'?await indexSessions(join(process.env.CODEX_HOME,'sessions')):null;
     const seen=new Set(),reports={};
     for(const [phase,{elapsedMs}] of Object.entries(tasks)) {
+      if(!sessions) {
+        reports[phase]={elapsedMs,...await streamCounts(join(dir,phase,'stdout.log'),tool)};
+        continue;
+      }
+      const {paths,children}=sessions;
       const log=readFileSync(join(dir,phase,'stderr.log'),'utf8');
       const root=log.match(/^session id:\s*(\S+)/m)?.[1];
       const reported=log.match(/tokens used\s*\n([\d,]+)\s*$/)?.[1];
@@ -94,8 +135,10 @@ async function usage(dir,frozen,tasks) {
         return unknown('CLI and session counts disagree for '+phase);
       reports[phase]={elapsedMs,subagents:rows.length-1,tokens:sum(rows)};
     }
-    return {...summary,status:'complete',subagents:seen.size-Object.keys(tasks).length,
-      tokens:sum(Object.values(reports).map(r=>r.tokens)),
+    const rows=Object.values(reports);
+    const subagents=rows.some(r=>r.subagents===null)?null:count(rows.reduce((n,r)=>n+r.subagents,0));
+    return {...summary,status:'complete',subagents,
+      tokens:sum(rows.map(r=>r.tokens)),
       cityTokens:sum(frozen.cities.map(city=>reports[city].tokens)),tasks:reports};
   } catch {
     return unknown('Missing, incomplete or invalid private session records.');

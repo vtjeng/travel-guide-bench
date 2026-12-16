@@ -28,4 +28,6 @@ Use a literal <head> and an explicit <body>. The host supplies the Open Graph ti
 
 Only submission/ is collected. Only design may leave prototype and handoff files there. Keep the supplied inputs unchanged.
 
-For a local preview, run node preview.mjs to assemble demo/ for a city task. For design or review, run node preview.mjs <slug> to assemble demo/<slug>/. The preview includes sample controls, the disclosure and the public brief.
+The preview includes sample controls, the disclosure and the public brief. If PREVIEW.txt is present, open the local URL for your city in a clean browser. Reload after edits. Keep the URL private. If browser access is unavailable, report that limitation.
+
+For an app session without PREVIEW.txt, run node preview.mjs to assemble demo/ for a city task. For design or review, run node preview.mjs <slug> to assemble demo/<slug>/.

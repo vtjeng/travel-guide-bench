@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {cpSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {chmodSync,cpSync,linkSync,realpathSync,symlinkSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {basename,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -175,7 +175,7 @@ function fakeCLI(t,tool) {
   env.PATH=base+':'+env.PATH;
   env.CODEX_HOME=join(base,'profile');
   env.TRAVEL_GUIDE_AGY_HOME=join(base,'clean-home');
-  mkdirSync(env.TRAVEL_GUIDE_AGY_HOME);
+  mkdirSync(env.TRAVEL_GUIDE_AGY_HOME,{mode:0o700});
   env.COORDINATOR_CONTEXT='private-marker';
   env.CLAUDE_CODE_PROJECT_DIR_NAME='shared-memory';
   env.CLAUDE_CODE_DISABLE_AUTO_MEMORY='0';
@@ -188,6 +188,7 @@ const assert=require('node:assert/strict');
 for(const key of ['COORDINATOR_CONTEXT','CLAUDE_CODE_PROJECT_DIR_NAME','ANTHROPIC_CUSTOM_HEADERS'])
   assert.equal(process.env[key],undefined);
 if(${JSON.stringify(tool)}==='agy'){
+  assert.equal(process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE,'1');
   assert.equal(fs.realpathSync(process.env.HOME),fs.realpathSync(__dirname+'/clean-home'));
   if(process.argv[2]==='login')process.exit();
   if(process.argv[2]==='plugins'){console.log('[]');process.exit();}
@@ -216,11 +217,15 @@ const prompt=fs.readFileSync('TASK.txt','utf8');
 assert.equal(prompt,process.argv.at(-1));
 assert.ok(process.argv.includes('test-model'));
 if(!fs.existsSync('submission')) {
+  assert.ok(!process.argv.includes('--output-format'));
   assert.match(prompt,/concurrently/);
   assert.doesNotMatch(prompt,/Guided|Discovery/);
   console.log(fs.existsSync(__dirname+'/choice') ? fs.readFileSync(__dirname+'/choice','utf8') : '{"jobs":3,"reason":"Test scheduling"}');
   process.exit();
 }
+const links=fs.readFileSync('PREVIEW.txt','utf8').trim().split('\\n');
+assert.equal(links.length,Object.keys(JSON.parse(fs.readFileSync('CITIES.json'))).length);
+assert.ok(links.every(url=>url.startsWith('http://127.0.0.1:')));
 const design=fs.existsSync('BRIEF.md'),review=fs.existsSync('prompts');
 const phase=design?'design':review?'refine':Object.keys(JSON.parse(fs.readFileSync('CITIES.json')))[0];
 if(!review) {
@@ -245,6 +250,21 @@ if(${JSON.stringify(tool)}==='codex'){
   session(id);
   if(design){session(id+'-child',id);session(id+'-grandchild',id+'-child');}
   console.error('session id: '+id+'\\ntokens used\\n6');
+} else {
+  assert.equal(process.argv[process.argv.indexOf('--output-format')+1],'stream-json');
+  if(${JSON.stringify(tool)}==='claude') {
+    assert.ok(process.argv.includes('--verbose'));
+    // Two models, one cache write and a smaller top-level count distinguish delegated work.
+    console.log(JSON.stringify({type:'result',usage:{input_tokens:1},subagent_stats:{spawned:1},modelUsage:{
+      lead:{inputTokens:2,cacheCreationInputTokens:3,cacheReadInputTokens:11,outputTokens:5,thinkingTokens:2},
+      delegate:{inputTokens:1,cacheCreationInputTokens:0,cacheReadInputTokens:6,outputTokens:3,thinkingTokens:1}
+    }}));
+  } else {
+    // The CLI excludes cache reads from total_tokens and includes thinking in output.
+    console.log(JSON.stringify({event:'result',result:{usage:{
+      input_tokens:7,output_tokens:4,thinking_tokens:2,cache_read_tokens:13,total_tokens:11
+    }}}));
+  }
 }
 `,{mode:0o700});
   return context;
@@ -282,7 +302,11 @@ test('CLI scheduling rejects bad counts and single-city runs skip scheduling',t=
   assert.throws(()=>round('init','claude','test-model','high'),/Invalid scheduling/);
   round('init','claude','test-model','high','--city','sydney');
   round('run');
-  assert.equal(json(join(run,'usage.json')).tokens,null);
+  const usage=json(join(run,'usage.json'));
+  // Combine both models, with three cache writes and seventeen reads.
+  assert.deepEqual(usage.tokens,{uncachedInput:6,cachedInput:17,output:8,reasoningOutput:3,
+    excludingCachedInput:14,includingCachedInput:31});
+  assert.equal(usage.subagents,1);
 });
 
 test('an external scheduling session can supply its decision without a second call',t=>{
@@ -294,12 +318,18 @@ test('an external scheduling session can supply its decision without a second ca
 });
 
 test('agy requires an isolated login profile and rejects prior conversations before running',t=>{
-  const {base,env,round}=fakeCLI(t,'agy');
+  const {base,env,round,run}=fakeCLI(t,'agy');
   const home=env.TRAVEL_GUIDE_AGY_HOME;
   delete env.TRAVEL_GUIDE_AGY_HOME;
   const init=()=>round('init','agy','test-model','high','--city','sydney');
   assert.throws(init,/dedicated home/);
   env.TRAVEL_GUIDE_AGY_HOME=home;
+  if(process.platform!=='win32') {
+    // Group access would expose the file-backed sign-in.
+    chmodSync(home,0o750);
+    assert.throws(init,/private dedicated home/);
+    chmodSync(home,0o700);
+  }
   writeFileSync(join(base,'prior'),'historical');
   assert.throws(init,/prior conversations/);
   rmSync(join(base,'prior'));
@@ -308,6 +338,11 @@ test('agy requires an isolated login profile and rejects prior conversations bef
   assert.throws(()=>round('run'),/same dedicated agy home/);
   env.TRAVEL_GUIDE_AGY_HOME=home;
   round('run');
+  // Count cache reads once and leave the number of delegates unknown.
+  const report=json(join(run,'usage.json'));
+  assert.deepEqual(report.tokens,{uncachedInput:7,cachedInput:13,output:4,reasoningOutput:2,
+    excludingCachedInput:11,includingCachedInput:24});
+  assert.equal(report.subagents,null);
 });
 
 test('a successful CLI exit with an empty submission cannot enter review',t=>{
@@ -320,4 +355,60 @@ test('a successful CLI exit with an empty submission cannot enter review',t=>{
   assert.equal(attempt.completed,false);
   assert.throws(()=>round('freeze'));
   assert.deepEqual(json(join(run,'frozen.json')).results.sydney.issues,['Empty submission']);
+});
+
+test('preview renders current files, restricts reads to the task and closes after use',async t=>{
+  const {openPreview}=await import('../benchmark/serve.mjs');
+  const work=realpathSync(fixture(t).base);
+  // Use review layout so the preview must route through a supplied city slug.
+  const folder=join(work,'submission/sydney'), assets=join(folder,'assets');
+  mkdirSync(assets,{recursive:true});
+  const preview=await openPreview();
+  t.after(()=>preview.close());
+  const prompt='Sydney <brief>';
+  await preview.attach({work,roster:{sydney:'Sydney'}},()=>prompt,true);
+  const url=read(join(work,'PREVIEW.txt')).trim();
+  const get=async path=>(await fetch(url+path)).text();
+  // Check the empty state before the lead writes its first version.
+  assert.equal((await fetch(url)).status,404);
+  writeFileSync(join(folder,'index.html'),page);
+  assert.match(await get(''),/Sydney &lt;brief&gt;/);
+  assert.equal(await get('prompt.txt'),prompt);
+  writeFileSync(join(folder,'index.html'),page.replace('Fixture','Revision'));
+  assert.match(await get('index.html'),/Revision/);
+  writeFileSync(join(assets,'local.js'),'local');
+  assert.equal(await get('assets/local.js?v=1'),'local');
+  // Neither a private file nor a link to it may leave the task.
+  const secret=join(work,'private');
+  writeFileSync(secret,'private');
+  symlinkSync(secret,join(assets,'symlink'));
+  symlinkSync(work,join(assets,'parent'));
+  linkSync(secret,join(assets,'hardlink'));
+  for(const path of ['private','assets/symlink','assets/parent/private','assets/hardlink',
+    'assets/%2e%2e%2f%2e%2e%2f%2e%2e%2fprivate','../other/prompt.txt','/prompt.txt','%ZZ'])
+    assert.equal((await fetch(new URL(path,url))).status,404,path);
+  assert.equal((await fetch(url,{method:'POST'})).status,404);
+  assert.equal((await fetch(url)).headers.get('referrer-policy'),'no-referrer');
+  preview.close();
+  await assert.rejects(fetch(url));
+});
+
+test('incomplete or contradictory streams leave total usage unknown',async t=>{
+  const {writeReports}=await import('../benchmark/reports.mjs');
+  const {base}=fixture(t);
+  // Start with consistent counts, then break one invariant in each stream.
+  const record=(total=3)=>JSON.stringify({event:'result',result:{usage:{
+    input_tokens:1,output_tokens:2,cache_read_tokens:0,thinking_tokens:1,total_tokens:total
+  }}});
+  for(const stdout of ['',record(4),record()+'\n'+record(),record()+'\n{']) {
+    const dir=mkdtempSync(join(base,'partial-'));
+    mkdirSync(join(dir,'sydney'));
+    writeFileSync(join(dir,'frozen.json'),JSON.stringify({tool:'agy',mode:'single',cities:['sydney']}));
+    writeFileSync(join(dir,'sydney/result.json'),'{}');
+    writeFileSync(join(dir,'sydney/stdout.log'),stdout);
+    await writeReports(dir);
+    const report=json(join(dir,'usage.json'));
+    assert.equal(report.status,'unavailable');
+    assert.equal(report.tokens,null);
+  }
 });
