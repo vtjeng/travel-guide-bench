@@ -36,7 +36,7 @@ Online maps and photos may need an internet connection.
 
 ## Compare models
 
-Both v8 tracks ask for a ranked, interactive map of 100 experiences. **Discovery** is the default. Its brief is unchanged from v7 and leaves editorial and product decisions open. **Guided** adds independent searches, a review of omissions and city-specific filters. Compare results within the same revision, track and scope. To measure the effect of guidance, run both tracks independently with the same model, effort, tools and budgets.
+Both v9 tracks ask for a ranked, interactive map of 100 experiences. **Discovery** is the default. Its brief is unchanged from v8 and leaves editorial and product decisions open. **Guided** adds independent searches, a review of omissions and city-specific filters. Use local languages in both rounds of research. Compare results within the same revision, track and scope. To measure the effect of guidance, run both tracks independently with the same model, effort, tools and budgets.
 
 A single city gets one 30-minute attempt from scratch. The 20-city collection includes a shared design, separate city tasks and one final review. Both scopes allow delegation. See [the run procedure](benchmark/RUN.md) for timing and isolation.
 
@@ -56,11 +56,11 @@ and return the frozen collection privately.
 
 ## Coordinate a formal run
 
-1. Use the requested track and scope. Record the revision. Extract the source archive outside Git. From a checkout, export a clean kit with the commands below. With only file access, retrieve README.md, both v8 briefs, the benchmark modules, cities.json, RUN.md, design.md, refine.md and delivery-v4.md from one revision.
+1. Use the requested track and scope. Record the revision. Extract the source archive outside Git. From a checkout, export a clean kit with the commands below. With only file access, retrieve README.md, both v9 briefs, the benchmark modules, cities.json, RUN.md, design.md, refine.md and delivery-v4.md from one revision.
 
 ```sh
 KIT="$(mktemp -d)"
-git archive HEAD -- 'benchmark/*.mjs' benchmark/cities.json benchmark/RUN.md benchmark/design.md benchmark/refine.md benchmark/delivery-v4.md briefs/v8 README.md | tar -xf - -C "$KIT"
+git archive HEAD -- 'benchmark/*.mjs' benchmark/cities.json benchmark/RUN.md benchmark/design.md benchmark/refine.md benchmark/delivery-v4.md briefs/v9 README.md | tar -xf - -C "$KIT"
 cd "$KIT"
 ```
 
@@ -69,4 +69,4 @@ cd "$KIT"
 
 ## Maintain the kit
 
-Run `node --test` with Node 24. The [Discovery](briefs/v8/discovery.md) and [Guided](briefs/v8/guided.md) briefs share the [delivery contract](benchmark/delivery-v4.md). Keep the detailed guide prompt short. All three briefs share the same selection rule. For historical results use the revision that produced them.
+Run `node --test` with Node 24. The [Discovery](briefs/v9/discovery.md) and [Guided](briefs/v9/guided.md) briefs share the [delivery contract](benchmark/delivery-v4.md). Keep the detailed guide prompt short. All three briefs share the same selection rule. For historical results use the revision that produced them.

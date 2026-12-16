@@ -2,7 +2,7 @@
 import {readFileSync} from 'node:fs';
 import {digest} from './validate.mjs';
 
-const briefVersion='v8';
+const briefVersion='v9';
 const source = path => readFileSync(new URL(path,import.meta.url),'utf8');
 export const cities = JSON.parse(source('cities.json'));
 export function protocol(track) {
