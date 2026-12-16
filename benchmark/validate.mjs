@@ -1,7 +1,7 @@
 import {readFileSync,readdirSync,lstatSync} from 'node:fs';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {applyPrompt} from './preview.mjs';
+import {checkTemplate} from './preview.mjs';
 
 export function digest(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -44,34 +44,21 @@ export function coordinatePin(value) {
   return /^\s*(?:loc:|@)?\s*[+-]?(?:\d+\.?\d*|\.\d+)\s*,\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[\s,(]|$)/i.test(target);
 }
 
-export function check(dir,prompt) {
+export function check(dir,track) {
+  if(track!=='discovery' && track!=='guided') throw Error('Unknown track');
   const problems=[];
   const read = file => readFileSync(join(dir,file),'utf8');
   for(const file of readdirSync(dir)) {
     if(!['index.html','places.json','assets'].includes(file)) problems.push('Unexpected public file '+file);
   }
-  const page=read('index.html');
-  if(!page.includes('<head>') || /<base\b/i.test(page) || page.split('<!-- guide-nav -->').length!==2)
-    problems.push('Missing head or unique navigation slot, or unexpected base');
-  try { applyPrompt(page,prompt); } catch(e) { problems.push(e.message); }
-  const plain = s => s.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')
-    .replace(/<[^>]+>/g,' ').replaceAll('&amp;','&').replace(/&(?:#8217|rsquo);/g,'’')
-    .replace(/&(?:nbsp|#160);/g,' ').replace(/\s+/g,' ').trim();
-  const body = plain(page);
-  for (const line of prompt.split('\n').filter(x=>x.startsWith('> '))) {
-    if(!body.includes(plain(line.slice(2)))) problems.push('Missing required copy '+line.slice(2,35));
-  }
-  const tags = [...page.matchAll(/<meta\b[^>]*>/gi)].map(m=>m[0]);
-  const social = ['title','description'].map(k=>tags.find(tag=>tag.includes('og:'+k))||'');
-  if(!social.every(Boolean) || !/\bAI\b|artificial intelligence/i.test(social.join(' '))) problems.push('Check AI disclosure in social metadata');
+  try { checkTemplate(read('index.html')); } catch(e) { problems.push(e.message); }
   const rows=JSON.parse(read('places.json'));
   if(!Array.isArray(rows)||rows.length!==100) problems.push('Expected 100 ranked entries');
   else {
     const names=new Set();
-    const requireListing=prompt.startsWith('# TravelGuideBench · Benchmark brief v6\n');
     rows.forEach(({name,rank,lat,lng,mapsUrl,mapsPinReason},i)=>{
-      if(!googleMapsLink(mapsUrl)) problems.push('Missing or invalid Google Maps place link for entry '+(i+1));
-      else if(requireListing){
+      if(track==='guided' && !googleMapsLink(mapsUrl)) problems.push('Missing or invalid Google Maps place link for entry '+(i+1));
+      else if(track==='guided'){
         try {
           if(coordinatePin(mapsUrl) && !(typeof mapsPinReason==='string' && mapsPinReason.trim()))
             problems.push('Use a Google Maps listing or explain the unnamed pin in mapsPinReason for entry '+(i+1));

@@ -1,3 +1,3 @@
-Design a reusable, standalone interactive guide for the full set of cities in CITIES.json. The same product should work in every city. Read the unfilled BRIEF.md for what every finished guide must do, and DELIVERY.md for your handoff. Decide for yourself how to prototype and test it, including which cities to try. No city has priority.
+Design a reusable guide for the cities in CITIES.json. Read BRIEF.md and DELIVERY.md.
 
-Deliver a working reusable design in submission/ with index.html, the files needed to adapt it and a short HANDOFF.md for the city writers inside submission/. Include instructions for replacing sample data and testing the design. Do not provide finished city rankings. Your work will be copied independently for every city.
+In submission/, deliver a working index.html, its supporting files and a short HANDOFF.md for city workers. Each worker receives a separate copy. Leave the city rankings to the city workers.

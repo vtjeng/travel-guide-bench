@@ -1,90 +1,60 @@
 # TravelGuideBench · Formal runs
 
-This directory is sufficient on its own. Use Node 24 on macOS, Linux or WSL. Start with a fresh app session, an empty workspace and no project or personal guidance. Keep each configuration separate. Do not attach historical conversations, site access or private integrations. The runner requires no package install or Git history.
+Run these commands from an extracted kit outside Git. Use Node 24 and tar. Start with a fresh operator session without personal instructions or project history. Keep accounts, private integrations and previous solutions away from workers. Run `node benchmark/round.mjs list` for city slugs.
 
-Choose the scope at initialization. Run `node benchmark/round.mjs list` for the supported slugs. Match the model, effort, tools and limits when comparing runs within one mode. Wall-clock budgets do not cap token costs.
+Select the track at initialization with `--track discovery` (default) or `--track guided`. Give workers only their assigned directory and exact task. Keep the other brief, evaluator and coordinator instructions out of their context.
 
-## Single city
+## Choose the scope
 
-Use one new worker, one empty submission folder and one 30-minute attempt. The worker handles design, research and implementation together. Skip the shared design, remaining cities and refinement. Use the exact city slug for prepare and seal. In a dropdown session, start with these commands.
+For one city, start with one empty submission folder. A fresh lead has one 30-minute attempt to build the guide from scratch. Skip shared design and review.
 
-```sh
-OUT="$(mktemp -d)/round"
-CITY=singapore
-node benchmark/round.mjs init "$OUT" session --city "$CITY"
-node benchmark/round.mjs prepare "$OUT" "$CITY"
-```
+For a collection, ask the selected model to choose how many cities to run concurrently before initialization. Use a separate scheduling session with the same model and effort. Describe available resources, tools, deadlines and the 20 independent city tasks. Record its choice and rationale privately. Set JOBS to its chosen count from 1 to 20. The runner records the count in the manifest. This controls simultaneous cities only.
 
-Append model and effort immediately after session when known. The timer starts at prepare. Give a fresh worker only the printed directory and the exact TASK.txt as its entire user message. Record any wrapper or inherited context, stop the worker by the deadline and collect only submission/. Run these commands once the worker finishes.
-
-```sh
-node benchmark/round.mjs seal "$OUT" "$CITY"
-node benchmark/round.mjs freeze "$OUT"
-```
-
-Append failed to seal for an interrupted or disqualified task. Freeze failed attempts for private records and report the failure. No retries. A successful freeze is ready for the handoff command below.
-
-For an authenticated CLI instead, use the selected tool, model and effort. This example runs just one city and freezes automatically.
-
-```sh
-OUT="$(mktemp -d)/round"
-node benchmark/round.mjs init "$OUT" codex "$CODEX_MODEL" high --city singapore
-node benchmark/round.mjs run "$OUT"
-```
-
-For claude or agy, substitute the matching tool and model as shown in the CLI section. Accept a quoted name such as "Mexico City" or its slug mexico-city at initialization. Stop on an unknown city.
-
-## Full collection
-
-The coordinator runs three phases continuously. Every worker gets one autonomous attempt. It can research, prototype and test within its limit. Keep machine resources, usable tools, internet access and city concurrency equivalent across configurations. Record any differences. Time is wall-clock, with 12 aggregate hours maximum per configuration. Provider charges and token limits are separate.
-
-| Task | Budget | Starting material |
+| Stage | Budget | Starting material |
 | --- | ---: | --- |
-| design | 60 min | Full city list, unfilled brief and interface contract. No sample guide. |
-| Each of 20 city slugs | 30 min each | A fresh copy of this model's sealed design and the assigned city brief. |
-| refine | 60 min | This run's completed city drafts and their briefs. One collection-wide review. |
+| Design | 60 min | City roster, unfilled brief and delivery requirements |
+| Each city | 30 min | A separate copy of the sealed design and the assigned city brief |
+| Review | 60 min | Completed drafts and their city briefs |
 
-There is no first city. The design worker may prototype using any cities it chooses. Keep each city's source prompt unchanged during review. The visible prompt is always the exact city brief. Preserve the separate design and refinement tasks in the run record.
+Each task gets one attempt. Its lead decides whether and how much to delegate. Subagents share the task’s workspace, model, effort, access restrictions and deadline. Record actual delegation. The 12 hours of aggregate task time exclude scheduling and do not cap tokens or charges.
 
-### Full collection in a dropdown session
+## Run in an app session
 
-In the extracted directory, choose a fresh output path outside the kit. Set OUT to that path. Run in the same private operator environment throughout.
+Choose a new output directory outside the kit. Run one initialization command. Replace the quoted model and effort with the actual settings. If unknown, omit both.
 
 ```sh
 OUT="$(mktemp -d)/round"
-node benchmark/round.mjs init "$OUT" session
-node benchmark/round.mjs prepare "$OUT" design
+node benchmark/round.mjs init "$OUT" session "$MODEL" "$EFFORT" --city singapore
+node benchmark/round.mjs init "$OUT" session "$MODEL" "$EFFORT" --track guided --jobs "$JOBS"
 ```
 
-Append quoted model and effort to the init command if the host exposes them. Otherwise the run records unknown. Record the actual selection, application version, available tools, worker isolation, kit revision, concurrency, timing, failures and evidence separately in operator notes. Never infer missing values. Unverified settings are not independently scored.
+For a single city set TASK to its slug. For a collection start with design, then run each city slug at the chosen concurrency. After all attempts finish, run refine once.
 
-- The timer starts on prepare. The sole output line is a new working directory. Give a fresh, non-forked worker that directory only. Set its working directory externally where possible and send the exact contents of TASK.txt as its entire user message. With file-only delegation, direct the worker to its assigned TASK.txt, record the wrapper and any inherited instructions, and disclose this deviation. Do not send the coordinator's history.
-- Stop the worker at its deadline. Return only its submission/ if it ran elsewhere. Run `node benchmark/round.mjs seal "$OUT" design`. Append `failed` to seal for an interrupted or disqualified attempt. Keep the original. No human checkpoint.
-- For **every** slug from cities.json, repeat prepare, dispatch and seal with the slug in place of design. Parallelize within available slots and the agreed concurrency. Prepare each job only when a worker is free. Never reuse a worker or prompt one city with another's results.
-- Immediately perform the same sequence for `refine`, then run `node benchmark/round.mjs freeze "$OUT"`. Use `node benchmark/round.mjs status "$OUT"` at any time. A structurally incomplete draft can be improved in the single final review. Failed processes, missing submissions and timeouts are excluded. Preserve all results, including failures.
+1. When a lead is ready, run `node benchmark/round.mjs prepare "$OUT" "$TASK"`. The timer starts immediately. Set the lead’s working directory to the printed path. Send TASK.txt verbatim as its entire message. Use a fresh lead for each task. Record any inherited context or wrapper.
+2. Stop the lead and its subagents at the deadline. Run `node benchmark/round.mjs seal "$OUT" "$TASK"`. Append `failed` for an interrupted or disqualified task. Never retry. The review may repair incomplete drafts. Failed processes and timeouts stay excluded.
+3. After the single attempt or the collection review, run `node benchmark/round.mjs freeze "$OUT"`. Keep failed attempts. A collection needs both a successful design and a successful review.
 
-## CLI configuration
+## Run with a CLI
 
-The commands below are for all 20 cities. For a single city use the example above. Choose exactly one init line with an authenticated CLI, exact supported model ID, effort and concurrent city count. Use default for unconfigurable effort. A single city worker at a time is the reference for unattended CLI runs. Use a fresh, restricted profile without ambient plugins or instructions. Verify write, research and browser access on a disposable unrelated task before the actual run.
+Use a dedicated authenticated profile without personal configuration, plugins or memory. Verify file access, public research and browser access on an unrelated disposable task. Use the exact model ID and effort, or `default` for an unavailable effort setting. Set TOOL to `codex`, `claude` or `agy`. Choose one init line.
 
 ```sh
 OUT="$(mktemp -d)/round"
-node benchmark/round.mjs init "$OUT" codex "$CODEX_MODEL" high 1
-node benchmark/round.mjs init "$OUT" claude "$CLAUDE_MODEL" high 1
-node benchmark/round.mjs init "$OUT" agy "$AGY_MODEL" high 1
+node benchmark/round.mjs init "$OUT" "$TOOL" "$MODEL" "$EFFORT" --track guided --city singapore
+node benchmark/round.mjs init "$OUT" "$TOOL" "$MODEL" "$EFFORT" --track discovery --jobs "$JOBS"
 node benchmark/round.mjs run "$OUT"
-node benchmark/round.mjs status "$OUT"
 ```
 
-Without --city, the run command orchestrates all 22 jobs and freezes the results. Never run all three init lines in one folder. If a process was interrupted, inspect status and preserve started attempts. The runner skips recorded attempts and refuses to overwrite unfinished work. A nonzero exit can accompany a frozen collection with failures. Read frozen.json for per-city eligibility. For full collections, stop if no design or refinement survived. No best-of selection.
+The CLI runner starts fresh processes and freezes automatically. Inspect interruptions with `node benchmark/round.mjs status "$OUT"`. The runner skips recorded attempts and refuses to overwrite unfinished ones. A nonzero exit may accompany a freeze with failures. Check frozen.json for eligibility.
 
-## Isolation and integrity
+## Protect the comparison
 
-The kit has no implementations or edition catalog. Its coordinator creates randomly named working directories outside the run folder. Separate paths discourage accidental reads. They cannot prevent access to other files, cached conversations, shared accounts or public search results. A fresh container or VM per job, mounting only that task, is stronger. Do not give writers repository credentials, private file connectors or host publication tools. Use a clean browser. Allow public research but exclude known solution domains in network policy when available. Do not browse or search for the benchmark, competitors or published guides.
+Match tools, machine resources, effort and network access. Record tool versions, kit revision, chosen concurrency, timing, token usage when available, isolation, failures and deviations. Report unknowns and exclude unverifiable or exposed runs from independent scores.
 
-Keep the output directory and its frozen manifest private. Hashes detect changes when compared with trusted records. They do not sandbox a writer. Capture the manifest hash independently before moving to publication. Record exposure, leaks and tool differences. Never label an exposed submission independent. Keep snapshots before and after review. Do not return the final review to the city agents.
-
+Separate directories discourage accidental reads. They do not isolate the filesystem, cached conversations or accounts. Restrict each lead and its delegates to their task. Keep credentials and publication tools out of reach. Use a clean browser. Allow public research and block known solution domains where possible. Stop and record prior exposure. Never send review results back to writers.
 
 ## Return the results privately
 
-After workers exit and freeze succeeds, run `node benchmark/handoff.mjs "$OUT"`. Keep the reported manifest hash separate from collection.tar.gz. A single-city success also produces a local guide/ copy with the original prompt embedded. Preserve its assets and prompt.txt. Serve it locally over HTTP to use features such as data fetching. Keep raw attempts, logs and credentials out of shared files.
+After all workers stop, run `node benchmark/handoff.mjs "$OUT"` on a frozen run. Save the private archive outside temporary storage. Record the printed manifest hash separately. Keep original attempts, logs and snapshots private. A successful single-city run also produces a local guide/ folder. Serve it over HTTP for features such as data fetching.
+
+The archive preserves the submitted placeholders. After independent review, render a copy with the kit’s renderGuide function in preview.mjs. Check the visible notice, prompt, navigation, asset permissions and actual behavior before publication. Record any withheld assets separately. Never edit the frozen submission.

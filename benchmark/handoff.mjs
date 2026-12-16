@@ -3,7 +3,8 @@ import {execFileSync} from 'node:child_process';
 import {cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
-import {applyPrompt} from './preview.mjs';
+import {renderGuide} from './preview.mjs';
+import {cities, verifyProtocol} from './protocol.mjs';
 import {digest, fingerprint, check} from './validate.mjs';
 
 function requireMatch(ok, reason) {
@@ -18,11 +19,10 @@ const read = path => {
 };
 const manifest = read(join(run, 'frozen.json'));
 const frozen = JSON.parse(manifest);
-const cities = JSON.parse(read(new URL('./cities.json', import.meta.url)));
-const brief = read(new URL('../briefs/v6.md', import.meta.url)).toString();
+const {cityPrompt} = verifyProtocol(frozen);
 const single = frozen.mode === 'single';
 const slugs = frozen.cities;
-requireMatch(frozen.brief === 'v6' && frozen.delivery === 3 && Array.isArray(slugs) &&
+requireMatch(Array.isArray(slugs) &&
   (single ? slugs.length === 1 && Object.hasOwn(cities, slugs[0]) :
     frozen.mode === 'collection' && JSON.stringify(slugs) === JSON.stringify(Object.keys(cities))) &&
   JSON.stringify(Object.keys(frozen.results)) === JSON.stringify(slugs), 'Unexpected protocol or city list');
@@ -40,7 +40,7 @@ try {
   mkdirSync(stage);
   writeFileSync(join(stage, 'frozen.json'), manifest);
   for (const slug of slugs) {
-    const prompt = brief.replaceAll('[CITY]', () => cities[slug]);
+    const prompt = cityPrompt(slug);
     requireMatch(frozen.results[slug]?.prompt === digest(prompt) &&
       lstatSync(join(run, slug)).isDirectory() &&
       read(join(run, slug, 'prompt.txt')).equals(Buffer.from(prompt)), 'Changed prompt for ' + slug);
@@ -56,14 +56,21 @@ try {
   if (single) {
     // Render a readable local copy separately from the immutable submission.
     const prompt = read(join(stage, city, 'prompt.txt')).toString();
-    requireMatch(check(copy, prompt).length === 0, 'Invalid single-city site');
+    requireMatch(check(copy, frozen.track).length === 0, 'Invalid single-city site');
     const guide = join(out, 'guide');
     cpSync(copy, guide, {recursive:true});
     const title = '<div class="guide-identity"><strong>' + cities[city] + ' 100</strong></div>';
-    const html = applyPrompt(read(join(copy, 'index.html')).toString(), prompt);
-    writeFileSync(join(guide, 'index.html'), html.replace('<!-- guide-nav -->', () => title));
+    const html = renderGuide(read(join(copy, 'index.html')).toString(), {city:cities[city], prompt, navigation:title});
+    writeFileSync(join(guide, 'index.html'), html);
     writeFileSync(join(guide, 'prompt.txt'), prompt, {flag:'wx'});
     console.log('Local guide', guide);
+  }
+  // Reviewers receive the reports beside the archive. Only frozen inputs and outputs go inside.
+  for (const name of ['concurrency.json','timing.json','usage.json']) {
+    const report = read(join(run, name));
+    requireMatch(JSON.parse(report).frozenSha256 === digest(manifest), 'Report does not match this freeze: ' + name);
+    writeFileSync(join(out, name), report, {flag:'wx', mode:0o600});
+    console.log('Private report', join(out, name));
   }
   console.log('Private archive', archive);
   console.log('frozen.json SHA-256', digest(manifest));

@@ -1,0 +1,261 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {cpSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {basename,join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
+
+const root=fileURLToPath(new URL('../',import.meta.url));
+const read=path=>readFileSync(path,'utf8');
+const json=path=>JSON.parse(read(path));
+const page=`<!doctype html><html><head><title>Fixture</title></head><body>
+<!-- guide-nav --><p><!-- guide-disclosure --></p>
+<pre data-guide-prompt><!-- original-prompt --></pre><a href="prompt.txt">City brief</a>
+</body></html>`;
+// Boundary ranks and coordinates are checked by the real export validator.
+const records=Array.from({length:100},(_,i)=>({rank:i+1,name:'Place '+i,lat:0,lng:0}));
+const mapsUrl='https://www.google.com/maps/search/?api=1&query=Sydney';
+function fixture(t) {
+  const base=mkdtempSync(join(tmpdir(),'guide-test-'));
+  t.after(()=>rmSync(base,{recursive:true,force:true}));
+  const kit=join(base,'kit'),run=join(base,'run');
+  for(const name of ['benchmark','briefs'])cpSync(join(root,name),join(kit,name),{recursive:true});
+  const env={...process.env,TMPDIR:base,TEMP:base,TMP:base};
+  const node=(cwd,...args)=>execFileSync(process.execPath,args,{
+    cwd,env,encoding:'utf8',stdio:'pipe'
+  }).trim();
+  const round=(action,...args)=>node(kit,'benchmark/round.mjs',action,run,...args);
+  const preview=(work,...args)=>node(work,'preview.mjs',...args);
+  const handoff=()=>node(kit,'benchmark/handoff.mjs',run);
+  return {base,kit,run,round,preview,handoff,env};
+}
+function submit(work,guided=false) {
+  writeFileSync(join(work,'submission/index.html'),page);
+  writeFileSync(join(work,'submission/places.json'),JSON.stringify(guided?records.map(r=>({...r,mapsUrl})):records));
+}
+function checkRendered(folder,prompt) {
+  const html=read(join(folder,'index.html'));
+  assert.match(html,/<span data-guide-disclosure>AI /);
+  assert.match(html,/<meta property="og:description" content="AI /);
+  assert.match(html,/<meta property="og:title" content="Sydney 100"/);
+  assert.doesNotMatch(html,/<!-- (guide-nav|guide-disclosure|original-prompt) -->/);
+  assert.equal(read(join(folder,'prompt.txt')),prompt);
+  assert.ok(html.includes(prompt.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')));
+}
+test('Discovery uses a neutral export and renders copies without touching the archive',t=>{
+  const {kit,run,round,preview,handoff}=fixture(t);
+  round('init','session','--city','sydney');
+  const work=round('prepare','sydney');
+  const prompt=read(join(work,'TASK.txt'));
+  assert.equal(prompt,read(join(kit,'briefs/v7/discovery.md')).replaceAll('[CITY]','Sydney'));
+  assert.doesNotMatch(prompt+read(join(work,'DELIVERY.md')),/Google Maps|mapsUrl|Guided/);
+  assert.match(read(join(work,'DELIVERY.md')),/how many subagents/);
+  submit(work);
+  preview(work);
+  checkRendered(join(work,'demo'),prompt);
+  round('seal','sydney');
+  round('freeze');
+  const frozen=json(join(run,'frozen.json'));
+  assert.equal(frozen.track,'discovery');
+  assert.equal(frozen.delivery,4);
+  const usage=json(join(run,'usage.json'));
+  assert.equal(usage.status,'unavailable');
+  assert.equal(usage.tokens,null);
+  assert.deepEqual(Object.keys(json(join(run,'timing.json')).tasks),['sydney']);
+  const output=handoff();
+  const reports=[...output.matchAll(/^Private report (.+)$/gm)];
+  assert.equal(reports.length,3);
+  for(const [,path] of reports)assert.deepEqual(json(path),json(join(run,basename(path))));
+  checkRendered(output.match(/^Local guide (.+)$/m)[1],prompt);
+  const archive=output.match(/^Private archive (.+)$/m)[1];
+  assert.equal(execFileSync('tar',['-xOf',archive,'collection/sydney/raw/index.html'],{encoding:'utf8'}),page);
+  assert.equal(read(join(run,'sydney/raw/index.html')),page);
+  writeFileSync(join(run,'concurrency.json'),JSON.stringify({frozenSha256:'other run'}));
+  assert.throws(handoff,/Report does not match/);
+  writeFileSync(join(run,'frozen.json'),JSON.stringify({...frozen,track:'guided'}));
+  assert.throws(handoff,/protocol|inputs/);
+});
+test('invalid track, missing collection choice and changing tracks are rejected',t=>{
+  const {round,run}=fixture(t);
+  assert.throws(()=>round('init','session','--city','sydney','--track','other'),/track/);
+  assert.throws(()=>round('init','session'),/jobs/);
+  round('init','session','--jobs','3');
+  assert.throws(()=>round('prepare','design','--track','guided'),/init/);
+  const path=join(run,'round.json');
+  writeFileSync(path,JSON.stringify({...json(path),track:'guided'}));
+  assert.throws(()=>round('prepare','design'),/unmodified kit/);
+});
+
+test('Guided carries the same track and delegation rules through a complete collection',t=>{
+  const {kit,run,round,preview,handoff}=fixture(t);
+  const slugs=Object.keys(json(join(kit,'benchmark/cities.json')));
+  // Exercise a non-default choice independently of the single-city path.
+  round('init','session','--track','guided','--jobs','4','--jobs-reason','Available RAM');
+  const design=round('prepare','design');
+  assert.equal(read(join(design,'BRIEF.md')),read(join(kit,'briefs/v7/guided.md')));
+  writeFileSync(join(design,'submission/HANDOFF.md'),'Replace the sample.');
+  submit(design,true);
+  preview(design,'sydney');
+  const prompt=read(join(design,'BRIEF.md')).replaceAll('[CITY]','Sydney');
+  checkRendered(join(design,'demo/sydney'),prompt);
+  round('seal','design');
+  for(const slug of slugs) {
+    const city=round('prepare',slug);
+    assert.deepEqual(Object.keys(json(join(city,'CITIES.json'))),[slug]);
+    assert.match(read(join(city,'TASK.txt')),/Google Maps/);
+    assert.match(read(join(city,'DELIVERY.md')),/mapsUrl/);
+    rmSync(join(city,'submission/HANDOFF.md'));
+    round('seal',slug);
+  }
+  const review=round('prepare','refine');
+  preview(review,'sydney');
+  checkRendered(join(review,'demo/sydney'),prompt);
+  round('seal','refine');
+  round('freeze');
+  const frozen=json(join(run,'frozen.json'));
+  assert.equal(frozen.jobs,4);
+  const concurrency=json(join(run,'concurrency.json'));
+  assert.equal(concurrency.decision.reason,'Available RAM');
+  // The session harness deliberately dispatches cities sequentially despite the requested four.
+  assert.equal(concurrency.peakCityTasks,1);
+  assert.equal(frozen.track,'guided');
+  assert.equal(frozen.delegation,'model-chosen');
+  for(const stage of ['design',...slugs,'refine']) {
+    const contract=read(join(run,stage,'delivery.md'));
+    assert.match(contract,/how many subagents/);
+    assert.doesNotMatch(contract,/\[(MINUTES|STAGE|EXPORT)\]/);
+  }
+  assert.match(handoff(),/Eligible for review 20 of 20/);
+});
+
+test('Guided checks destinations explicitly and Discovery has no provider requirement',async t=>{
+  const {base}=fixture(t);
+  const {check}=await import('../benchmark/validate.mjs');
+  const site=join(base,'submission');
+  mkdirSync(site);
+  submit(base);
+  assert.deepEqual(check(site,'discovery'),[]);
+  assert.throws(()=>check(site),/track/);
+  assert.match(check(site,'guided')[0],/Google Maps/);
+  const places=records.map(r=>({...r,mapsUrl}));
+  // An unnamed numeric destination needs an explanation only in Guided.
+  places[0].mapsUrl='https://www.google.com/maps/search/?api=1&query=1.2,103.8';
+  writeFileSync(join(site,'places.json'),JSON.stringify(places));
+  assert.match(check(site,'guided')[0],/mapsPinReason/);
+  places[0].mapsPinReason='No named trailhead';
+  writeFileSync(join(site,'places.json'),JSON.stringify(places));
+  assert.deepEqual(check(site,'guided'),[]);
+});
+
+test('the host escapes public text and rejects missing, repeated and inert slots',async ()=>{
+  const {renderGuide}=await import('../benchmark/preview.mjs');
+  const render=source=>renderGuide(source,{city:'A "city" & B',prompt:'<b> $&',navigation:'<nav>Guide</nav>'});
+  const html=render(page);
+  assert.ok(html.includes('A &quot;city&quot; &amp; B 100'));
+  assert.ok(html.includes('&lt;b&gt; $&amp;'));
+  for(const slot of ['<!-- guide-nav -->','<!-- guide-disclosure -->','<!-- original-prompt -->']){
+    assert.throws(()=>render(page.replace(slot,'')),/slot/);
+    assert.throws(()=>render(page.replace(slot,slot+slot)),/slot/);
+    assert.throws(()=>render(page.replace(slot,'<script>'+slot+'</script>')),/slot/);
+  }
+  assert.throws(()=>render(page.replace('</head>','<meta property="og:title"></head>')),/Open Graph/);
+  assert.throws(()=>render(page.replace('href=','data-href=')),/direct link/);
+});
+
+test('the standalone guide includes the current Guided requirements',()=>{
+  const brief=read(join(root,'briefs/v7/guided.md')).split('\n\n').slice(1,-1).join('\n\n');
+  assert.ok(read(join(root,'TRY.md')).includes(brief));
+});
+
+// Simulate the external CLI at the process boundary. No network, account or model calls.
+function fakeCLI(t,tool) {
+  const context=fixture(t);
+  const {base,env}=context;
+  env.PATH=base+':'+env.PATH;
+  env.CODEX_HOME=join(base,'profile');
+  mkdirSync(join(env.CODEX_HOME,'sessions'),{recursive:true});
+  writeFileSync(join(base,tool),`#!${process.execPath}
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+if(process.argv.includes('--version')){console.log('fixture');process.exit();}
+const prompt=fs.readFileSync('TASK.txt','utf8');
+assert.equal(prompt,process.argv.at(-1));
+assert.ok(process.argv.includes('test-model'));
+if(!fs.existsSync('submission')) {
+  assert.match(prompt,/concurrently/);
+  assert.doesNotMatch(prompt,/Guided|Discovery/);
+  console.log(process.env.FIXTURE_CHOICE || '{"jobs":3,"reason":"Test scheduling"}');
+  process.exit();
+}
+const design=fs.existsSync('BRIEF.md'),review=fs.existsSync('prompts');
+const phase=design?'design':review?'refine':Object.keys(JSON.parse(fs.readFileSync('CITIES.json')))[0];
+if(!review) {
+  fs.writeFileSync('submission/index.html',${JSON.stringify(page)});
+  fs.writeFileSync('submission/places.json',${JSON.stringify(JSON.stringify(records))});
+  if(design)fs.writeFileSync('submission/HANDOFF.md','Fixture');
+  else if(fs.existsSync('submission/HANDOFF.md'))fs.unlinkSync('submission/HANDOFF.md');
+}
+if(${JSON.stringify(tool)}==='codex'){
+  assert.ok(process.argv.includes('agents.enabled=true'));
+  assert.ok(process.argv.includes('agents.default_subagent_reasoning_effort="high"'));
+  assert.ok(!process.argv.includes('--ephemeral'));
+  const id='private-'+phase;
+  const session=(name,parent_thread_id)=>{
+    // The second cumulative snapshot supersedes the first. Reasoning is included in output.
+    const snapshot=n=>({payload:{type:'token_count',info:{total_token_usage:{
+      input_tokens:n,cached_input_tokens:2,output_tokens:3,reasoning_output_tokens:1,total_tokens:n+3
+    }}}});
+    fs.writeFileSync(process.env.CODEX_HOME+'/sessions/rollout-'+name+'.jsonl',
+      [{payload:{id:name,parent_thread_id}},snapshot(3),snapshot(5)].map(v=>JSON.stringify(v)).join('\\n'));
+  };
+  session(id);
+  if(design){session(id+'-child',id);session(id+'-grandchild',id+'-child');}
+  console.error('session id: '+id+'\\ntokens used\\n6');
+}
+`,{mode:0o700});
+  return context;
+}
+
+test('one coordinator runs a CLI collection and reports only timed sessions and descendants',async t=>{
+  const {run,round,handoff}=fakeCLI(t,'codex');
+  round('init','codex','test-model','high');
+  round('run');
+  const {digest}=await import('../benchmark/validate.mjs');
+  const hash=digest(read(join(run,'frozen.json')));
+  const reports=['timing','concurrency','usage'].map(name=>{
+    const data=read(join(run,name+'.json'));
+    assert.doesNotMatch(data,/private-design|TASK.txt|stderr.log/);
+    assert.equal(JSON.parse(data).frozenSha256,hash);
+    return JSON.parse(data);
+  });
+  const [timing,schedule,usage]=reports;
+  assert.equal(schedule.decision.jobs,3);
+  assert.ok(schedule.peakCityTasks<=schedule.decision.jobs);
+  // One design, twenty cities and one review. Design has two additional descendants.
+  assert.equal(Object.keys(timing.tasks).length,22);
+  assert.equal(usage.status,'complete');
+  assert.equal(usage.subagents,2);
+  assert.equal(usage.tokens.excludingCachedInput,24*6);
+  assert.equal(usage.cityTokens.excludingCachedInput,20*6);
+  assert.equal(usage.tokens.includingCachedInput,24*8);
+  const archive=handoff().match(/^Private archive (.+)$/m)[1];
+  assert.doesNotMatch(execFileSync('tar',['-tzf',archive],{encoding:'utf8'}),/usage.json|timing.json|concurrency.json|stderr.log/);
+});
+test('CLI scheduling rejects bad counts and single-city runs skip scheduling',t=>{
+  const {env,round,run}=fakeCLI(t,'claude');
+  // Zero cannot start a city and must not cause a silent default.
+  env.FIXTURE_CHOICE='{"jobs":0,"reason":"invalid"}';
+  assert.throws(()=>round('init','claude','test-model','high'),/Invalid scheduling/);
+  round('init','claude','test-model','high','--city','sydney');
+  round('run');
+  assert.equal(json(join(run,'usage.json')).tokens,null);
+});
+
+test('an external scheduling session can supply its decision without a second call',t=>{
+  const {env,round,run}=fakeCLI(t,'agy');
+  env.FIXTURE_CHOICE='would fail if called';
+  // Request every city at once to cover the full roster boundary.
+  round('init','agy','test-model','high','--jobs','20','--jobs-reason','Independent scheduler');
+  assert.deepEqual(json(join(run,'round.json')).schedule.decision,{jobs:20,reason:'Independent scheduler'});
+});
