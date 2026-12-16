@@ -41,18 +41,53 @@ function invocation(config,prompt){
       ...['memories','apps','plugins','hooks'].flatMap(name=>['--disable',name]),'--',prompt];
   }
   if(tool==='claude') return ['--model',model,...flags,'--safe-mode','--strict-mcp-config',
-    '--no-session-persistence','--permission-mode','acceptEdits','--allowedTools','WebSearch,WebFetch,Agent','-p',prompt];
-  return ['--model',model,...flags,'--sandbox','--disable-slash-commands','-p',prompt];
+    '--setting-sources','','--settings',JSON.stringify({
+      autoMemoryEnabled:false,permissions:{blockReadsOutsideWorkingDirectories:true}
+    }),'--no-session-persistence','--disable-slash-commands','--no-chrome','--permission-mode','acceptEdits',
+    '--allowedTools','WebSearch,WebFetch,Agent','-p',prompt];
+  return ['--model',model,...flags,'--new-project','--sandbox','--disable-slash-commands',
+    '--mode','accept-edits','--settings',JSON.stringify({allowNonWorkspaceAccess:false}),'-p',prompt];
 }
 
-function workerEnv(work) {
-  const env={...process.env,PWD:work};
-  // Do not pass coordinator session identifiers, user instructions or repository settings to leads.
-  for(const key of Object.keys(env)) {
-    if(/^(OLDPWD$|INIT_CWD$|GIT_|GH_|GITHUB_|CLOUDFLARE_|CF_API_|CODEX_THREAD_ID$|CODEX_INTERNAL_|CLAUDECODE$|CLAUDE_CODE_SESSION_ID$)/.test(key))
-      delete env[key];
+function workerEnv(tool,work,model) {
+  // Pass the CLI its own login context, never the coordinator's session or shell startup overrides.
+  const env={PWD:work};
+  const keys=['PATH','LANG','LC_ALL','LC_CTYPE','TZ','TMPDIR','TMP','TEMP','HOME','USER','LOGNAME',
+    'SHELL','SYSTEMROOT','PLAYWRIGHT_BROWSERS_PATH','NODE_PATH'];
+  if(tool==='codex')keys.push('CODEX_HOME','OPENAI_API_KEY');
+  if(tool==='claude') {
+    keys.push('CLAUDE_CONFIG_DIR','CLAUDE_CODE_OAUTH_TOKEN','ANTHROPIC_API_KEY');
+    env.CLAUDE_CODE_DISABLE_AUTO_MEMORY='1';
+    env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1';
+    env.CLAUDE_CODE_SUBAGENT_MODEL=model;
+  }
+  for(const key of keys)if(process.env[key]!==undefined)env[key]=process.env[key];
+  if(tool==='agy') {
+    const home=process.env.TRAVEL_GUIDE_AGY_HOME;
+    requireThat(home && existsSync(home) && realpathSync(home)!==realpathSync(homedir()),
+      'Set TRAVEL_GUIDE_AGY_HOME to a dedicated home. Sign in with HOME="$TRAVEL_GUIDE_AGY_HOME" agy login');
+    env.HOME=realpathSync(home);
+    for(const file of ['.gemini/GEMINI.md','.gemini/AGENTS.md','.gemini/antigravity-cli/settings.json']) {
+      requireThat(!existsSync(join(env.HOME,file)), 'Remove custom guidance from the dedicated agy profile: '+file);
+    }
   }
   return env;
+}
+
+function checkAgyProfile() {
+  // Check the isolated CLI's own view before scheduling or dispatching a paid task.
+  const work=mkdtempSync(join(realpathSync(tmpdir()),'guide-profile-'));
+  const env=workerEnv('agy',work);
+  const probe=(...args)=>execFileSync('agy',args,{
+    cwd:work,env,encoding:'utf8',stdio:'pipe',timeout:30000
+  }).trim();
+  requireThat(probe('conversations','list','--limit','1')==='No saved conversations found.',
+    'Start agy with a fresh benchmark home without prior conversations');
+  requireThat(probe('mcp','list')==='No MCP servers configured.' && JSON.parse(probe('plugins','list','--json')).length===0,
+    'Use a dedicated agy home without MCP servers or plugins');
+  try { probe('login','--status'); }
+  catch { throw Error('Sign in to the dedicated profile with HOME="$TRAVEL_GUIDE_AGY_HOME" agy login'); }
+  return digest(env.HOME);
 }
 
 function chooseJobs(tool,model,effort) {
@@ -68,7 +103,7 @@ function chooseJobs(tool,model,effort) {
   ].join(' ')+'\n';
   save(join(work,'TASK.txt'),prompt);
   const output=execFileSync(tool,invocation({tool,model,effort},prompt),{
-    cwd:work,env:workerEnv(work),encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:240000
+    cwd:work,env:workerEnv(tool,work,model),encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:240000
   });
   let choice;
   try { choice=JSON.parse(output); } catch { throw Error('Invalid scheduling JSON. No timed attempts started.'); }
@@ -115,10 +150,12 @@ if(op==='init'){
   requireThat(session || (model?.trim() && effort?.trim()),'CLI runs require an explicit model and effort');
   const real=join(realpathSync(dirname(dir)),dir.split(sep).at(-1));
   requireThat(!real.startsWith(realpathSync(dirname(root))+sep),'Use an external run directory');
-  const version=session?'session':execFileSync(subject,['--version'],{encoding:'utf8',cwd:dirname(dir)}).trim();
+  const version=session?'session':execFileSync(subject,['--version'],{encoding:'utf8',cwd:dirname(dir),env:workerEnv(subject,dirname(dir),model)}).trim();
+  const agyHome=subject==='agy'?checkAgyProfile():null;
   const schedule=single ? scheduling(1) : requestedJobs!==undefined
     ? scheduling(+requestedJobs,rationale) : chooseJobs(subject,model,effort);
   mkdirSync(dir,{mode:0o700});
+  if(agyHome)save(join(dir,'agy-home.sha256'),agyHome);
   json(join(dir,'round.json'),{tool:subject,model:model||'unknown',effort:effort||'unknown',jobs:schedule.decision.jobs,
     version,created:now(),...manifest,schedule,mode:single?'single':'collection',cities:single?[slug]:all});
   console.log('Created',manifest.track,dir,single?'for '+cities[slug]+'. Begin with '+slug+'.':'for '+all.length+' cities. Begin with design.');
@@ -143,6 +180,9 @@ if(op==='status'){
 }
 const {brief,delivery,preview:mock,stages,cityPrompt}=verifyProtocol(config);
 if(config.tool==='codex')dedicatedProfile();
+if(config.tool==='agy' && op==='run')
+  requireThat(load(join(dir,'agy-home.sha256'))===digest(workerEnv('agy',dir).HOME),
+    'Use the same dedicated agy home as at initialization');
 requireThat(config.jobs===config.schedule.decision.jobs && Number.isInteger(config.jobs) && config.jobs>0 && config.jobs<=config.cities.length,'Invalid city concurrency');
 if(existsSync(join(dir,'frozen.json'))){console.log('Already frozen');process.exit(0)}
 const budget=phase=>all.includes(phase)?30:60;
@@ -279,7 +319,7 @@ async function run(city){
   requireThat(status(city)==='pending','Existing unfinished attempt for '+city+'. Inspect it before continuing.');
   const {work,prompt}=prepare(city);
   const args=invocation(config,prompt);
-  const child=spawn(config.tool,args,{cwd:work,env:workerEnv(work),stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32'});
+  const child=spawn(config.tool,args,{cwd:work,env:workerEnv(config.tool,work,config.model),stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32'});
   const logs=['stdout','stderr'].map(s=>finished(child[s].pipe(
     createWriteStream(join(location(city),s+'.log'),{flags:'wx',mode:0o600}))));
   let expired=false,force;

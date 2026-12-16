@@ -174,18 +174,48 @@ function fakeCLI(t,tool) {
   const {base,env}=context;
   env.PATH=base+':'+env.PATH;
   env.CODEX_HOME=join(base,'profile');
+  env.TRAVEL_GUIDE_AGY_HOME=join(base,'clean-home');
+  mkdirSync(env.TRAVEL_GUIDE_AGY_HOME);
+  env.COORDINATOR_CONTEXT='private-marker';
+  env.CLAUDE_CODE_PROJECT_DIR_NAME='shared-memory';
+  env.CLAUDE_CODE_DISABLE_AUTO_MEMORY='0';
+  env.ANTHROPIC_CUSTOM_HEADERS='unrelated';
+  env.CLAUDE_CODE_SUBAGENT_MODEL='unrelated';
   mkdirSync(join(env.CODEX_HOME,'sessions'),{recursive:true});
   writeFileSync(join(base,tool),`#!${process.execPath}
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
+for(const key of ['COORDINATOR_CONTEXT','CLAUDE_CODE_PROJECT_DIR_NAME','ANTHROPIC_CUSTOM_HEADERS'])
+  assert.equal(process.env[key],undefined);
+if(${JSON.stringify(tool)}==='agy'){
+  assert.equal(fs.realpathSync(process.env.HOME),fs.realpathSync(__dirname+'/clean-home'));
+  if(process.argv[2]==='login')process.exit();
+  if(process.argv[2]==='plugins'){console.log('[]');process.exit();}
+  if(process.argv[2]==='mcp'){console.log('No MCP servers configured.');process.exit();}
+  if(process.argv[2]==='conversations'){
+    console.log(fs.existsSync(__dirname+'/prior')?'Previous run':'No saved conversations found.');
+    process.exit();
+  }
+}
 if(process.argv.includes('--version')){console.log('fixture');process.exit();}
+if(${JSON.stringify(tool)}==='claude') {
+  for(const flag of ['--safe-mode','--setting-sources','--strict-mcp-config','--no-session-persistence','--disable-slash-commands'])
+    assert.ok(process.argv.includes(flag));
+  assert.equal(process.argv[process.argv.indexOf('--setting-sources')+1],'');
+  assert.equal(process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY,'1');
+  assert.equal(process.env.CLAUDE_CODE_SUBAGENT_MODEL,'test-model');
+  assert.equal(JSON.parse(process.argv[process.argv.indexOf('--settings')+1]).permissions.blockReadsOutsideWorkingDirectories,true);
+}
+if(${JSON.stringify(tool)}==='agy') {
+  for(const flag of ['--new-project','--sandbox','--disable-slash-commands'])assert.ok(process.argv.includes(flag));
+}
 const prompt=fs.readFileSync('TASK.txt','utf8');
 assert.equal(prompt,process.argv.at(-1));
 assert.ok(process.argv.includes('test-model'));
 if(!fs.existsSync('submission')) {
   assert.match(prompt,/concurrently/);
   assert.doesNotMatch(prompt,/Guided|Discovery/);
-  console.log(process.env.FIXTURE_CHOICE || '{"jobs":3,"reason":"Test scheduling"}');
+  console.log(fs.existsSync(__dirname+'/choice') ? fs.readFileSync(__dirname+'/choice','utf8') : '{"jobs":3,"reason":"Test scheduling"}');
   process.exit();
 }
 const design=fs.existsSync('BRIEF.md'),review=fs.existsSync('prompts');
@@ -243,9 +273,9 @@ test('one coordinator runs a CLI collection and reports only timed sessions and 
   assert.doesNotMatch(execFileSync('tar',['-tzf',archive],{encoding:'utf8'}),/usage.json|timing.json|concurrency.json|stderr.log/);
 });
 test('CLI scheduling rejects bad counts and single-city runs skip scheduling',t=>{
-  const {env,round,run}=fakeCLI(t,'claude');
+  const {base,round,run}=fakeCLI(t,'claude');
   // Zero cannot start a city and must not cause a silent default.
-  env.FIXTURE_CHOICE='{"jobs":0,"reason":"invalid"}';
+  writeFileSync(join(base,'choice'),'{"jobs":0,"reason":"invalid"}');
   assert.throws(()=>round('init','claude','test-model','high'),/Invalid scheduling/);
   round('init','claude','test-model','high','--city','sydney');
   round('run');
@@ -253,9 +283,26 @@ test('CLI scheduling rejects bad counts and single-city runs skip scheduling',t=
 });
 
 test('an external scheduling session can supply its decision without a second call',t=>{
-  const {env,round,run}=fakeCLI(t,'agy');
-  env.FIXTURE_CHOICE='would fail if called';
+  const {base,round,run}=fakeCLI(t,'agy');
+  writeFileSync(join(base,'choice'),'would fail if called');
   // Request every city at once to cover the full roster boundary.
   round('init','agy','test-model','high','--jobs','20','--jobs-reason','Independent scheduler');
   assert.deepEqual(json(join(run,'round.json')).schedule.decision,{jobs:20,reason:'Independent scheduler'});
+});
+
+test('agy requires an isolated login profile and rejects prior conversations before running',t=>{
+  const {base,env,round}=fakeCLI(t,'agy');
+  const home=env.TRAVEL_GUIDE_AGY_HOME;
+  delete env.TRAVEL_GUIDE_AGY_HOME;
+  const init=()=>round('init','agy','test-model','high','--city','sydney');
+  assert.throws(init,/dedicated home/);
+  env.TRAVEL_GUIDE_AGY_HOME=home;
+  writeFileSync(join(base,'prior'),'historical');
+  assert.throws(init,/prior conversations/);
+  rmSync(join(base,'prior'));
+  init();
+  env.TRAVEL_GUIDE_AGY_HOME=base;
+  assert.throws(()=>round('run'),/same dedicated agy home/);
+  env.TRAVEL_GUIDE_AGY_HOME=home;
+  round('run');
 });
