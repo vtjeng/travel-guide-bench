@@ -210,11 +210,16 @@ function prepare(phase){
   }
   const seed=design||single?null:frozen('design');
   const prompt=design||review?stages[phase]:cityPrompt(phase);
-  const stage=single?'Build the complete guide for '+cities[phase]+' from scratch. This is the only attempt. There is no template or later review.':
-    design?'Build the shared implementation for the full collection.':
-    review?'Review only your own collection. Use the supplied city prompts for each finished site.':
-    'Adapt your shared implementation to '+cities[phase]+'. Research and rank this city independently. Replace all sample content and remove HANDOFF.md from submission/.';
-  const instructions=delivery.replace('[STAGE]',stage).replace('[MINUTES]',String(budget(phase)));
+  const stage=single?'Build the complete '+cities[phase]+' guide from scratch in one attempt. There is no later review.':
+    design?'Only this design stage may include prototype files and HANDOFF.md.':
+    review?'Use each finished guide’s city brief.':
+    'Adapt the design to '+cities[phase]+'. Research and rank independently. Replace sample content and remove HANDOFF.md.';
+  const preview=config.tool!=='session'?
+    'Open the city’s URL from `PREVIEW.txt` in a clean browser. Reload after edits. Keep the URL private.':
+    design||review?'Run `node preview.mjs <slug>` to build `demo/<slug>/`.':
+    'Run `node preview.mjs` to build `demo/`.';
+  const instructions=delivery.replace('[STAGE]',stage).replace('[MINUTES]',String(budget(phase)))
+    .replace('[PREVIEW]',preview);
   // No checkout or parent run directory in a worker's initial file tree.
   mkdirSync(target);
   const work=mkdtempSync(join(realpathSync(tmpdir()),'guide-task-'));

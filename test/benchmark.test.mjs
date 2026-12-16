@@ -50,7 +50,11 @@ test('Discovery uses a neutral export and renders copies without touching the ar
   const prompt=read(join(work,'TASK.txt'));
   assert.equal(prompt,read(join(kit,'briefs/v7/discovery.md')).replaceAll('[CITY]','Sydney'));
   assert.doesNotMatch(prompt+read(join(work,'DELIVERY.md')),/Google Maps|mapsUrl|Guided/);
-  assert.match(read(join(work,'DELIVERY.md')),/how many subagents/);
+  const delivery=read(join(work,'DELIVERY.md'));
+  assert.match(delivery,/how many subagents/);
+  // A single city has no slug argument, handoff file or CLI preview server.
+  assert.match(delivery,/node preview\.mjs/);
+  assert.doesNotMatch(delivery,/PREVIEW\.txt|<slug>|HANDOFF\.md/);
   submit(work);
   preview(work);
   checkRendered(join(work,'demo'),prompt);
@@ -124,7 +128,12 @@ test('Guided carries the same track and delegation rules through a complete coll
   for(const stage of ['design',...slugs,'refine']) {
     const contract=read(join(run,stage,'delivery.md'));
     assert.match(contract,/how many subagents/);
-    assert.doesNotMatch(contract,/\[(MINUTES|STAGE|EXPORT)\]/);
+    assert.doesNotMatch(contract,/\[(MINUTES|STAGE|EXPORT|PREVIEW)\]|PREVIEW\.txt/);
+    // Only the shared design and review sessions need a slug to choose a preview.
+    const shared=stage==='design'||stage==='refine';
+    assert.match(contract,/node preview\.mjs/);
+    assert.equal(contract.includes('<slug>'),shared);
+    assert.match(contract,/mapsPinReason/);
   }
   assert.match(handoff(),/Eligible for review 20 of 20/);
 });
@@ -234,6 +243,10 @@ if(!fs.existsSync('submission')) {
   console.log(fs.existsSync(__dirname+'/choice') ? fs.readFileSync(__dirname+'/choice','utf8') : '{"jobs":3,"reason":"Test scheduling"}');
   process.exit();
 }
+// CLI leads use the running server and need no app-session commands.
+const instructions=fs.readFileSync('DELIVERY.md','utf8');
+assert.ok(instructions.includes('PREVIEW.txt'));
+assert.ok(!instructions.includes('preview.mjs'));
 const links=fs.readFileSync('PREVIEW.txt','utf8').trim().split('\\n');
 assert.equal(links.length,Object.keys(JSON.parse(fs.readFileSync('CITIES.json'))).length);
 assert.ok(links.every(url=>url.startsWith('http://127.0.0.1:')));

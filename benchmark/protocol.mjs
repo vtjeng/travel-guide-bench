@@ -8,7 +8,7 @@ export function protocol(track) {
   if(track!=='discovery' && track!=='guided') throw Error('Choose --track discovery or guided');
   const brief=source('../briefs/v7/'+track+'.md');
   const extra=track==='guided' ?
-    ' Include the same HTTPS Google Maps listing link used in the guide as mapsUrl. Verify short links. For a necessary coordinate pin, explain the exception in mapsPinReason. Do not use directions links.' : '';
+    ' Use each entry’s HTTPS Google Maps listing link as `mapsUrl`. Verify short links. Exclude directions links. Explain coordinate pins in `mapsPinReason`.' : '';
   const delivery=source('delivery-v4.md').replace('[EXPORT]',extra);
   const preview=source('preview.mjs');
   const stages={design:source('design.md'),refine:source('refine.md')};
