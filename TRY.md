@@ -2,7 +2,7 @@
 
 Use the city in my request in place of [CITY]. Build one standalone guide in this chat using public sources. Skip the benchmark runner.
 
-Make an interactive map of the **100 most worthwhile things to do in [CITY]** for a discerning traveler. Choose and rank them on merit, with no need to cover every neighborhood.
+Make an interactive map of the **100 most worthwhile things to do in [CITY]** for a discerning traveler. Choose and rank the best 100 overall. Give no weight to geographic representation, even as a tiebreaker.
 
 Let readers explore every recommendation on the map and see what to do there.
 
