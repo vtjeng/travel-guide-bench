@@ -48,7 +48,7 @@ test('Discovery uses a neutral export and renders copies without touching the ar
   round('init','session','--city','sydney');
   const work=round('prepare','sydney');
   const prompt=read(join(work,'TASK.txt'));
-  assert.equal(prompt,read(join(kit,'briefs/v7/discovery.md')).replaceAll('[CITY]','Sydney'));
+  assert.equal(prompt,read(join(kit,'briefs/v8/discovery.md')).replaceAll('[CITY]','Sydney'));
   assert.doesNotMatch(prompt+read(join(work,'DELIVERY.md')),/Google Maps|mapsUrl|Guided/);
   const delivery=read(join(work,'DELIVERY.md'));
   assert.match(delivery,/how many subagents/);
@@ -61,6 +61,8 @@ test('Discovery uses a neutral export and renders copies without touching the ar
   round('seal','sydney');
   round('freeze');
   const frozen=json(join(run,'frozen.json'));
+  // Both tracks report the revision of the briefs, independently of the delivery format.
+  assert.equal(frozen.brief,'v8');
   assert.equal(frozen.track,'discovery');
   assert.equal(frozen.delivery,4);
   const usage=json(join(run,'usage.json'));
@@ -97,7 +99,7 @@ test('Guided carries the same track and delegation rules through a complete coll
   // Exercise a non-default choice independently of the single-city path.
   round('init','session','--track','guided','--jobs','4','--jobs-reason','Available RAM');
   const design=round('prepare','design');
-  assert.equal(read(join(design,'BRIEF.md')),read(join(kit,'briefs/v7/guided.md')));
+  assert.equal(read(join(design,'BRIEF.md')),read(join(kit,'briefs/v8/guided.md')));
   writeFileSync(join(design,'submission/HANDOFF.md'),'Replace the sample.');
   submit(design,true);
   preview(design,'sydney');
@@ -118,6 +120,8 @@ test('Guided carries the same track and delegation rules through a complete coll
   round('seal','refine');
   round('freeze');
   const frozen=json(join(run,'frozen.json'));
+  // Both tracks report the revision of the briefs, independently of the delivery format.
+  assert.equal(frozen.brief,'v8');
   assert.equal(frozen.jobs,4);
   const concurrency=json(join(run,'concurrency.json'));
   assert.equal(concurrency.decision.reason,'Available RAM');
@@ -174,10 +178,20 @@ test('the host escapes public text and rejects missing, repeated and inert slots
 
 test('all three briefs rank the best 100 without geographic weighting',()=>{
   // Even a geographic tiebreaker would change the selection criterion.
-  for(const file of ['TRY.md','briefs/v7/discovery.md','briefs/v7/guided.md']) {
+  for(const file of ['TRY.md','briefs/v8/discovery.md','briefs/v8/guided.md']) {
     const brief=read(join(root,file));
     assert.match(brief,/Choose and rank the (best 100|100 best things to do) overall\./,file);
     assert.ok(brief.includes('Give no weight to geographic representation, even as a tiebreaker.'),file);
+  }
+});
+
+test('the v8 editorial process applies to casual and Guided runs only',()=>{
+  // Discovery is the control for measuring the effect of editorial guidance.
+  assert.equal(read(join(root,'briefs/v8/discovery.md')),read(join(root,'briefs/v7/discovery.md')));
+  for(const file of ['TRY.md','briefs/v8/guided.md']){
+    const text=read(join(root,file));
+    assert.match(text,/independent.*?Merge.*?omissions.*?without a reservation.*?filters/s,file);
+    assert.doesNotMatch(text,/\b(?:earlier|previous|prior|existing) (?:city )?(?:guides?|lists?)\b/i,file);
   }
 });
 

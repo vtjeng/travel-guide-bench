@@ -2,11 +2,12 @@
 import {readFileSync} from 'node:fs';
 import {digest} from './validate.mjs';
 
+const briefVersion='v8';
 const source = path => readFileSync(new URL(path,import.meta.url),'utf8');
 export const cities = JSON.parse(source('cities.json'));
 export function protocol(track) {
   if(track!=='discovery' && track!=='guided') throw Error('Choose --track discovery or guided');
-  const brief=source('../briefs/v7/'+track+'.md');
+  const brief=source('../briefs/'+briefVersion+'/'+track+'.md');
   const extra=track==='guided' ?
     ' Use each entry’s HTTPS Google Maps listing link as `mapsUrl`. Verify short links. Exclude directions links. Explain coordinate pins in `mapsPinReason`.' : '';
   const delivery=source('delivery-v4.md').replace('[EXPORT]',extra);
@@ -14,7 +15,7 @@ export function protocol(track) {
   const stages={design:source('design.md'),refine:source('refine.md')};
   const inputs=digest([track,brief,delivery,preview,stages.design,stages.refine,
     ...['cities.json','protocol.mjs','reports.mjs','serve.mjs','validate.mjs','round.mjs','handoff.mjs'].map(source)].join('\0'));
-  const manifest={brief:'v7',track,delivery:4,inputs,delegation:'model-chosen'};
+  const manifest={brief:briefVersion,track,delivery:4,inputs,delegation:'model-chosen'};
   const cityPrompt=slug=>brief.replaceAll('[CITY]',()=>cities[slug]);
   return {brief,delivery,preview,stages,manifest,cityPrompt};
 }
